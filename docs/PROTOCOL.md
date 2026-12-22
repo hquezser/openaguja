@@ -236,7 +236,8 @@ the app logs raw bytes.
   | `0x15` | crown double click | `crown_double` |
 
   The first four need function 20 on their button. The double click is
-  always on, also with the display off. Without a phone the press is
+  always on, also with the display off, and still moves the hands as in
+  stock firmware. Without a phone the press is
   dropped, never sent later.
 
 - `0xD0` music state query payload = `[source:1]` — the player picked

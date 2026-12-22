@@ -341,6 +341,11 @@ final class ZeTimeBluetoothManager: NSObject, ObservableObject {
         attach(to: candidate)
     }
 
+    /// Oublie une trame restée incomplète : son reste avalerait la suivante.
+    func dropPartialFrames() {
+        reassemblers.removeAll()
+    }
+
     /// Vrai juste après un appairage explicite : la séquence QR bind
     /// (0x93 → heure → 0x94[0x01]) ne part qu'une fois, à la prochaine
     /// connexion — jamais sur les reconnexions ordinaires.
@@ -406,13 +411,17 @@ final class ZeTimeBluetoothManager: NSObject, ObservableObject {
     // MARK: - Échanges requête/réponse (sérialisés)
 
     /// Envoie une requête (GET) et renvoie la charge utile de sa réponse.
+    /// `accept` écarte les réponses qui ne sont pas celles de cette requête.
     @MainActor
-    func request(_ command: WatchCommand, label: String, timeout: TimeInterval = 4) async throws -> Data {
+    func request(
+        _ command: WatchCommand, label: String, timeout: TimeInterval = 4,
+        accept: @escaping (RawFrame) -> Bool = { _ in true }
+    ) async throws -> Data {
         let code = try commandCode(command: command)
         let frame = try encodeCommand(command: command)
         return try await exclusive {
             try await self.sendAndWait(frame, label: label, timeout: timeout) { f in
-                f.cmd == code && f.kind == 0x80 || Self.isRefusal(f, of: code)
+                f.cmd == code && f.kind == 0x80 && accept(f) || Self.isRefusal(f, of: code)
             }.unwrapReply(code: code, label: label)
         }
     }

@@ -26,6 +26,7 @@ swiftc -typecheck -swift-version 5 \
     ios/OpenAguja/ZeTimeBluetoothManager.swift \
     ios/OpenAguja/WatchAPI.swift \
     ios/OpenAguja/MemoryDump.swift \
+    ios/OpenAguja/MemoryDumpPlan.swift \
     ios/OpenAguja/LogStore.swift \
     ios/OpenAguja/WatchSettingsModel.swift \
     ios/OpenAguja/EnergyProfile.swift \
@@ -65,6 +66,7 @@ swiftc -swift-version 5 \
     ios/OpenAguja/WristFeedback.swift \
     ios/OpenAguja/LogStore.swift \
     ios/OpenAguja/Keychain.swift \
+    ios/OpenAguja/MemoryDumpPlan.swift \
     "$PWD/scripts/swift-smoke/profile_main.swift" \
     -o /tmp/openaguja-profile-smoke
 /tmp/openaguja-profile-smoke

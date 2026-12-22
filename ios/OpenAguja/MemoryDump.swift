@@ -8,10 +8,10 @@ import Foundation
 ///
 /// Chaque lecture passe par `request()` donc par la file `exclusive()` :
 /// aucune autre requête ne peut s'intercaler et mélanger les réponses.
-/// Le lien BLE perd parfois des notifications en tête ou en milieu de
-/// trame — une charge utile plus courte que `len` est retentée, jamais
-/// acceptée telle quelle (le réassembleur Python a montré qu'elle serait
-/// décalée).
+/// Le lien BLE perd parfois des notifications, et une réponse peut arriver
+/// après l'abandon de sa requête : seule une trame complète, de la longueur
+/// demandée, est acceptée (`MemoryDumpPlan`). Pour une image de secours,
+/// comparer quand même deux dumps ou une empreinte connue.
 extension ZeTimeBluetoothManager {
     struct DumpResult {
         /// Adresse absolue du premier octet de `data`.
@@ -23,11 +23,11 @@ extension ZeTimeBluetoothManager {
         let metaFile: URL
     }
 
-    /// Dump `[start, start+count)` par lectures de `chunk` octets (≤ 0x40,
+    /// Dump `[start, start+count)` par lectures successives (≤ 0x40,
     /// limite confirmée sur A2.0.55). Écrit le binaire et un fichier .txt
     /// de métadonnées (base + trous) dans Documents et les renvoie.
     @MainActor
-    func dumpMemory(start: UInt32, count: UInt32, chunk: UInt8 = 0x40) async throws -> DumpResult {
+    func dumpMemory(start: UInt32, count: UInt32) async throws -> DumpResult {
         guard isReady else { throw WatchError.notConnected }
         guard count > 0 else { throw WatchError.refused("dump", 0) }
 
@@ -38,30 +38,26 @@ extension ZeTimeBluetoothManager {
         var cursor = start
         dumpProgress = 0
         defer { dumpProgress = nil }
-        log.add(.info, String(format: "Dump 0x%06X–0x%06X (%u lectures de %u o)", start, end,
-                            (count + UInt32(chunk) - 1) / UInt32(chunk), chunk))
+        var plan = MemoryDumpPlan(start: start, end: end)
+        log.add(.info, String(format: "Dump 0x%06X–0x%06X", start, end))
 
         while cursor < end {
             try Task.checkCancellation()
-            let n = min(UInt32(chunk), end - cursor)
             let offset = Int(cursor - start)
+            var read = plan.next(cursor: cursor)
             var payload: Data?
             var attempts = 0
             while payload == nil && attempts < 3 {
+                if attempts > 0 { read = plan.next(cursor: cursor) }
                 attempts += 1
+                dropPartialFrames()
                 do {
-                    let p = try await request(
-                        .readMemory(addr: cursor, len: UInt8(n)),
-                        label: String(format: "peek 0x%06X", cursor),
+                    let length = read.length
+                    payload = try await request(
+                        .readMemory(addr: read.addr, len: UInt8(length)),
+                        label: String(format: "peek 0x%06X", read.addr),
                         timeout: 1.5
-                    )
-                    if p.count == Int(n) {
-                        payload = p
-                    } else {
-                        log.add(.error, String(
-                            format: "peek 0x%06X: %u/%u bytes received — try %u/3",
-                            cursor, p.count, n, attempts))
-                    }
+                    ) { MemoryDumpPlan.accepts(frame: $0.bytes, length: length) }
                 } catch WatchError.refused {
                     // Refus catégorique (opcode inconnu / adresse non
                     // mappée) : retenter ne changerait rien.
@@ -75,23 +71,28 @@ extension ZeTimeBluetoothManager {
             }
 
             if let payload {
-                image.replaceSubrange(offset..<(offset + Int(n)), with: payload)
+                let at = Int(read.addr - start)
+                image.replaceSubrange(at..<(at + Int(read.length)), with: payload)
+                cursor = read.addr + read.length
                 consecutiveFailures = 0
             } else {
-                gaps.append(offset..<(offset + Int(n)))
+                let next = min(cursor + MemoryDumpPlan.maxLength, end)
+                gaps.append(offset..<Int(next - start))
                 consecutiveFailures += 1
                 // 8 lectures d'affilée perdues = lien mort ou toute la
                 // plage refusée : on sauve ce qu'on a plutôt que rien.
                 if consecutiveFailures >= 8 || cursor == start {
                     log.add(.error, "Dump: consecutive failures, stopping at " +
                         String(format: "0x%06X (%u bytes recovered)", cursor, offset))
+                    // Le reste n'a pas été lu : il est signalé aussi.
+                    if next < end { gaps.append(Int(next - start)..<Int(count)) }
                     break
                 }
+                cursor = next
             }
-            cursor += n
             // ~15 publications/s inonderaient SwiftUI : on ne rafraîchit
-            // la progression qu'aux frontières de 512 octets.
-            if (cursor - start) & 0x1FF == 0 || cursor == end {
+            // la progression que tous les 512 octets.
+            if Int(cursor - start) >> 9 != offset >> 9 || cursor == end {
                 dumpProgress = Double(cursor - start) / Double(count)
             }
         }

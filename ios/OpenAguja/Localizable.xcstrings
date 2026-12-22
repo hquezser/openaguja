@@ -5750,6 +5750,16 @@
           }
         }
       }
+    },
+    "Invalid button setting(s): %@ (buttons 1–4, functions 0–20)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglage(s) de bouton invalide(s) : %@ (boutons 1 à 4, fonctions 0 à 20)"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

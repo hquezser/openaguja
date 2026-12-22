@@ -1124,7 +1124,7 @@ fn plan(cli: &Cli) -> Result<Plan> {
             addr,
             update_type,
         } => Ok(Plan::DfuPush {
-            content: std::fs::read(file)?,
+            content: app::dfu_push_content(std::fs::read(file)?, *update_type)?,
             ota_address: *addr,
             update_type: *update_type,
         }),

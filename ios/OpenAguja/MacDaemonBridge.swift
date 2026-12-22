@@ -78,7 +78,8 @@ final class MacDaemonBridge: ObservableObject {
 
     /// Commande libre → POST `{baseURL}/cmd/<command>`. Utilisé par le
     /// routage quand un mode traduit une action en commande propre.
-    func send(command: String, value: Int? = nil, text: String? = nil) {
+    /// `coalesce` à faux : chaque événement compte, sans anti-rebond.
+    func send(command: String, value: Int? = nil, text: String? = nil, coalesce: Bool = true) {
         // Anti-rebond : même commande à valeur identique dans la même
         // rafale est ignorée ; une rafale = événements à < burstGap
         // d'intervalle (l'écran montre émet ~1/s tant qu'il est ouvert).
@@ -86,8 +87,8 @@ final class MacDaemonBridge: ObservableObject {
         let now = Date()
         let continuingBurst = lastEventAt[key].map { now.timeIntervalSince($0) < Self.burstGap } ?? false
         lastEventAt[key] = now
-        if continuingBurst { return }
-        if let last = lastSentAt[key], now.timeIntervalSince(last) < Self.minInterval { return }
+        if coalesce, continuingBurst { return }
+        if coalesce, let last = lastSentAt[key], now.timeIntervalSince(last) < Self.minInterval { return }
         lastSentAt[key] = now
         let clean = baseURL
             .trimmingCharacters(in: .whitespacesAndNewlines)

@@ -67,7 +67,6 @@ struct RoutingView: View {
 
     @State private var segment = Segment.physical
     @State private var pending: Pending?
-    @State private var assignments: [UInt8: UInt8] = [:]
     @State private var loading = false
     @State private var error: String?
     @State private var success: String?
@@ -103,7 +102,7 @@ struct RoutingView: View {
             .padding(.bottom, 12)
         }
         .scrollIndicators(.hidden)
-        .task { if assignments.isEmpty { await load() } }
+        .task(id: bluetooth.isReady) { await load() }
         .confirmationDialog("Confirm", item: $pending) { action in
             switch action {
             case .mode(let mode):
@@ -241,10 +240,13 @@ struct RoutingView: View {
             Text(LocalizedStringKey(button.label)).font(.callout).foregroundStyle(ZTColor.foreground)
             Spacer()
             Picker("", selection: Binding(
-                get: { assignments[button.id] ?? 0 },
-                set: { function in Task { await assign(button.id, function) } }
+                get: { bluetooth.buttonFunctions.first { $0.button == button.id }?.function },
+                set: { function in if let function { Task { await assign(button.id, function) } } }
             )) {
-                ForEach(WatchButtonTables.functions, id: \.id) { Text(LocalizedStringKey($0.label)).tag($0.id) }
+                if !bluetooth.buttonFunctions.contains(where: { $0.button == button.id }) {
+                    Text("—").tag(UInt8?.none)
+                }
+                ForEach(WatchButtonTables.functions, id: \.id) { Text(LocalizedStringKey($0.label)).tag(UInt8?.some($0.id)) }
             }
             .pickerStyle(.menu).labelsHidden()
             .disabled(!bluetooth.isReady)
@@ -306,8 +308,7 @@ struct RoutingView: View {
         loading = true
         defer { loading = false }
         do {
-            let read = try await bluetooth.readButtons()
-            assignments = Dictionary(read.map { ($0.button, $0.function) }, uniquingKeysWith: { $1 })
+            bluetooth.buttonFunctions = try await bluetooth.readButtons()
             error = nil
         } catch {
             self.error = String(localized: "Read: \(error.localizedDescription)")
@@ -319,8 +320,7 @@ struct RoutingView: View {
         let label = WatchButtonTables.buttonLabel(button)
         do {
             try await bluetooth.perform(.setButtonFunction(button: button, function: function), label: label)
-            assignments[button] = function
-            Task { await bluetooth.refreshButtonFunctions() }
+            await bluetooth.refreshButtonFunctions()
             error = nil
             success = label
         } catch {

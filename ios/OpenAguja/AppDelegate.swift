@@ -102,6 +102,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         router.onDeactivate = { [weak self] in
             Task { @MainActor in await self?.syncModeToWatch() }
         }
+        router.onActiveModeEdited = { [weak self] in
+            Task { @MainActor in await self?.syncModeToWatch() }
+        }
         bluetooth.onReady = { [weak self] in
             // Reconnexion : la file d'attente repart (critère « renvoi à la
             // reconnexion ») puis les synchros métier.
@@ -174,7 +177,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         case .webhook:
             bridge.send(actionId: id, text: replyText)
         case .macDaemon:
-            macd.send(command: router.daemonCommand(for: id), text: replyText)
+            // Firmware patché : une trame par appui, rien à dédoublonner.
+            macd.send(command: router.daemonCommand(for: id), text: replyText,
+                      coalesce: !ActionRouter.patchedActionIds.contains(id))
             // find_phone routé « Mac (daemon) » n'est qu'un porteur
             // d'événements : l'écran find-phone de la montre pulse en
             // boucle — on coupe le moteur une fois la commande partie.
@@ -281,8 +286,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     label: String(localized: "Mode \(mode.label): \(WatchButtonTables.buttonLabel(button))")
                 )
             } catch where WatchButtonTables.isMissingPatch(error, function: function) {
-                // Refus définitif : le renvoyer à chaque reconnexion n'y
-                // changerait rien.
+                // Reste à pousser, une fois par connexion : la montre peut
+                // recevoir le firmware patché plus tard.
+                accepted = false
                 log.add(.error, "Remap mode \(mode.label), \(WatchButtonTables.buttonLabel(button)) : \(WatchButtonTables.missingPatchMessage)")
             } catch {
                 accepted = false

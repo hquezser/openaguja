@@ -48,6 +48,12 @@ app or the safe command set (`WatchCommand` / `Command`):
 - Alarms `0x97` edit uses the field block as identity — a malformed
   edit can corrupt the reminder list.
 
+- **Apollo images** (`ota`, `dfu-push --type 1`): a wrong header leaves a
+  watch that never starts again, without any Bluetooth recovery. OpenAguja
+  refuses an image whose link address, size (multiple of 4) or CRC-32C is
+  wrong. Losing power while the image header page is rewritten has the same
+  effect: charge the watch and keep it on its charger.
+
 ## Rules for contributors and agents
 
 1. **Never run a command against a real watch "to see what happens."**

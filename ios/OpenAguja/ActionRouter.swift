@@ -280,6 +280,8 @@ final class ActionRouter: ObservableObject {
     var onActivate: ((RouteMode) -> Void)?
     /// Appelé quand une retouche manuelle fait quitter le mode actif.
     var onDeactivate: (() -> Void)?
+    /// Appelé quand un import change les réglages montre du mode actif.
+    var onActiveModeEdited: (() -> Void)?
     /// Retour haptique « au poignet » (`WristAnswer`) : réussite, puis
     /// échec ou réponse incertaine. Les motifs sont fixes.
     @Published var hapticOnSuccess: Bool {
@@ -318,6 +320,7 @@ final class ActionRouter: ObservableObject {
     /// Relit tout l'état persisté — après l'application d'un profil
     /// importé (`Profile.apply` écrit les clés directement).
     func reload() {
+        let previous = activeMode
         let saved = defaults.dictionary(forKey: Self.targetsKey) as? [String: String] ?? [:]
         targets = saved.compactMapValues(Target.init(rawValue:))
         shortcuts = defaults.dictionary(forKey: Self.shortcutsKey) as? [String: String] ?? [:]
@@ -326,6 +329,14 @@ final class ActionRouter: ObservableObject {
         if let activeMode { syncTargets(to: activeMode) }
         hapticOnSuccess = defaults.object(forKey: Self.hapticSuccessKey) as? Bool ?? true
         hapticOnFailure = defaults.object(forKey: Self.hapticFailureKey) as? Bool ?? true
+        guard let previous else { return }
+        if let activeMode, activeMode.id == previous.id {
+            guard activeMode.bindings.buttons != previous.bindings.buttons
+                || activeMode.bindings.heartRateMinutes != previous.bindings.heartRateMinutes
+            else { return }
+            defaults.set(activeMode.id, forKey: Self.pendingWatchKey)
+        }
+        onActiveModeEdited?()
     }
 
     private static func loadModes(from defaults: UserDefaults) -> [RouteMode] {
@@ -341,6 +352,9 @@ final class ActionRouter: ObservableObject {
         switch id {
         case "find_phone": return .ringPhone
         case "camera": return .phoneCamera
+        // Toujours actif avec le firmware patché : rien tant que
+        // l'utilisateur ne l'a pas choisi.
+        case "crown_double": return .ignore
         default: return .webhook
         }
     }

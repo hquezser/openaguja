@@ -78,6 +78,36 @@ struct ProfileSmoke {
         precondition(gestureMode?.bindings.buttons == [4: ActionRouter.sendEventFunction], "fonction 20")
         precondition(gestureMode?.targets.count == 5, "cinq gestes")
 
+        for buttons in [#"{"1":21}"#, #"{"5":20}"#, #"{"0":4}"#] {
+            let bad = #"{"version":1,"modes":[{"id":"g","label":"G","symbol":"star","targets":{},"bindings":{"buttons":\#(buttons)}}]}"#
+            do {
+                _ = try AppProfile.decode(Data(bad.utf8))
+                fatalError("bouton refusé attendu : \(buttons)")
+            } catch { precondition(error is ProfileError, "\(error)") }
+        }
+
+        // 4 ter. Dump mémoire : la lecture couvre tout, dans l'ordre, et une
+        //    réponse en retard n'a jamais la longueur attendue.
+        for size in Array(1...300) + [0x10000] as [UInt32] {
+            for failEvery in [0, 3] {
+                var plan = MemoryDumpPlan(start: 0x100, end: 0x100 + size)
+                var cursor: UInt32 = 0x100
+                var last: UInt32 = 0
+                var n = 0
+                while cursor < plan.end {
+                    let read = plan.next(cursor: cursor)
+                    n += 1
+                    precondition(read.addr >= plan.start && read.addr <= cursor && read.length <= 0x40
+                        && read.addr + read.length > cursor && read.addr + read.length <= plan.end, "\(size) \(read)")
+                    if size > 0x40 { precondition(read.length != last, "longueur répétée \(size) \(read)") }
+                    last = read.length
+                    if failEvery == 0 || n % failEvery != 0 { cursor = read.addr + read.length }
+                }
+            }
+        }
+        let reply = Data([0x6F, 0xEE, 0x80, 0x02, 0x00, 0xAA, 0xBB, 0x8F])
+        precondition(MemoryDumpPlan.accepts(frame: reply, length: 2) && !MemoryDumpPlan.accepts(frame: reply, length: 3))
+
         // 5. L'export ne contient jamais de jeton.
         let exported = String(decoding: try AppProfile.export().jsonData(), as: UTF8.self)
         assert(!exported.contains("\"token\""), "export sans jeton")
@@ -143,6 +173,21 @@ struct ProfileSmoke {
         router.apply(mode: other)
         router.useAppleMusicForMedia()
         precondition(router.modePendingOnWatch == nil && left == 1, "mode quitté une fois : \(left)")
+
+        // 8 bis. Réimporter le mode actif avec d'autres boutons le remet à
+        //    pousser ; sans changement, rien.
+        router.apply(mode: mode)
+        router.markPushedToWatch(mode)
+        var edited = 0
+        router.onActiveModeEdited = { edited += 1 }
+        router.reload()
+        precondition(edited == 0 && router.modePendingOnWatch == nil, "import identique")
+        var changed = mode
+        changed.bindings.buttons[4] = ActionRouter.sendEventFunction
+        try AppProfile(modes: [changed, other]).apply(to: store)
+        router.reload()
+        precondition(edited == 1 && router.modePendingOnWatch?.bindings.buttons[4] == 20, "import modifié")
+        precondition(router.target(for: "crown_double") == .ignore && router.target(for: "crown_long") == .webhook, "défauts des gestes")
 
         // 9. Cardio : imposé par le mode, puis rendu au choix habituel.
         let send = ActionRouter.heartRateToSend
