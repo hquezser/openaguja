@@ -16,6 +16,12 @@ Everything configurable from the iOS app UI (French):
   plus timed commands, heart-rate interval, daemon commands, crown
   button bindings. Modes are data (`RouteMode`), persisted in
   UserDefaults; **no built-in modes ship in code**.
+- **Button reminder**: a mode of a profile can say what its buttons do,
+  in plain words, with `labels`. Keys: `1` to `6` (six-button page),
+  `crown`, `crown_double`, `crown_long`, `top`, `bottom`. The app lists
+  them under the active mode. The watch gets them as a message the first
+  five times each mode is chosen, what differs from the other modes
+  first; not during do-not-disturb, when the watch would hide it.
 - **Profiles** (Réglages → Profil): export/import the whole
   configuration (webhook URLs/headers/name, macd URL, routing, modes)
   as JSON — tokens are never exported. See

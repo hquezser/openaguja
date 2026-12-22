@@ -279,6 +279,18 @@ the app logs raw bytes.
 - Notifications reach the watch straight from iOS via ANCS (system
   Bluetooth), not through this app; the watch only filters by category.
   Per-app filtering is iPhone-side (iOS notification settings).
+- Messages pushed with `0x76` are filtered too, and **the watch answers
+  status 0 even when it shows nothing** (emulator, 2026-12-22). They are
+  dropped during do-not-disturb (`0x15`, both ends of the window
+  included) and when the `0x90` switch of their category is off: bit 5
+  for kind 0, bit 6 for kind 1, bit 8 for kinds 3 and 14, bit 7 for the
+  others. Kinds 4, 5, 6 and 22 never reach the message list. Read both
+  settings before a message that must be seen.
+- A pushed title and body hold 255 UTF-8 bytes each. The list shows the
+  title and the first 24 characters or so of the body; a tap opens the
+  text, five lines a page, and the crown turns the pages. Line breaks
+  are drawn as a character: separate items with commas (emulator,
+  2026-12-22).
 
 ## Music (0xD0)
 

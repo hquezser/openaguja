@@ -5780,6 +5780,116 @@
           }
         }
       }
+    },
+    "Double click" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double-clic"
+          }
+        }
+      }
+    },
+    "%@: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ : %2$@"
+          }
+        }
+      }
+    },
+    "Mode %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mode %@"
+          }
+        }
+      }
+    },
+    "Unknown button(s) in labels: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bouton(s) inconnu(s) dans labels : %@"
+          }
+        }
+      }
+    },
+    "Button reminder on the watch" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rappel des boutons sur la montre"
+          }
+        }
+      }
+    },
+    "When the mode changes, the first %lld times for each, outside do-not-disturb hours" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au changement de mode, les %lld premières fois pour chacun, hors « Ne pas déranger »"
+          }
+        }
+      }
+    },
+    "%lld own target(s)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld cible(s) propre(s)"
+          }
+        }
+      }
+    },
+    "%lld button(s)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld bouton(s)"
+          }
+        }
+      }
+    },
+    "Mac commands" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "commandes Mac"
+          }
+        }
+      }
+    },
+    "music via player" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "musique via le lecteur"
+          }
+        }
+      }
+    },
+    "Default targets" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cibles par défaut"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -145,9 +145,46 @@ struct RoutingView: View {
                 ForEach(Array(router.modes.enumerated()), id: \.element.id) { i, mode in
                     if i > 0 { ZTRowDivider() }
                     modeRow(mode)
+                    if router.activeMode == mode, !mode.labels.isEmpty { modeLabels(mode) }
+                }
+                if router.modes.contains(where: { !$0.labels.isEmpty }) {
+                    ZTRowDivider()
+                    ZTRow(icon: "text.bubble", iconTint: ZTColor.info, iconBg: ZTColor.info,
+                          label: "Button reminder on the watch",
+                          sub: "When the mode changes, the first \(ActionRouter.reminderLimit) times for each, outside do-not-disturb hours") {
+                        Toggle("", isOn: $router.remindsButtons).labelsHidden().tint(ZTColor.primary)
+                    }
                 }
             }
         }
+    }
+
+    /// What each button does in the active mode: the six numbers in two
+    /// columns, then the physical buttons.
+    private func modeLabels(_ mode: RouteMode) -> some View {
+        let known = RouteMode.gestures.filter { mode.labels[$0.id] != nil }
+        return VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .topLeading), count: 2),
+                      alignment: .leading, spacing: 8) {
+                ForEach(known.filter { $0.id == $0.name }, id: \.id) { gesture in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(gesture.name).fontWeight(.semibold).foregroundStyle(ZTColor.primary)
+                        Text(mode.labels[gesture.id] ?? "").foregroundStyle(ZTColor.foreground)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            ForEach(known.filter { $0.id != $0.name }, id: \.id) { gesture in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(gesture.name).foregroundStyle(ZTColor.muted).frame(width: 96, alignment: .leading)
+                    Text(mode.labels[gesture.id] ?? "").foregroundStyle(ZTColor.foreground)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .font(.footnote)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 56).padding(.trailing, 16).padding(.bottom, 12)
     }
 
     private func modeRow(_ mode: RouteMode) -> some View {
@@ -173,12 +210,12 @@ struct RoutingView: View {
     /// Résumé d'un mode importé : cibles propres et effets de bord.
     private static func modeDetail(_ mode: RouteMode) -> String {
         var parts: [String] = []
-        if !mode.targets.isEmpty { parts.append("\(mode.targets.count) own target(s)") }
-        if !mode.bindings.buttons.isEmpty { parts.append("\(mode.bindings.buttons.count) button(s)") }
+        if !mode.targets.isEmpty { parts.append(String(localized: "\(mode.targets.count) own target(s)")) }
+        if !mode.bindings.buttons.isEmpty { parts.append(String(localized: "\(mode.bindings.buttons.count) button(s)")) }
         if !mode.bindings.daemonCommands.isEmpty || !mode.bindings.onActivate.isEmpty
-            || !mode.bindings.onActivateTimed.isEmpty { parts.append("Mac commands") }
-        if mode.bindings.musicViaNowPlaying { parts.append("music via player") }
-        return parts.isEmpty ? "Default targets" : parts.joined(separator: " · ")
+            || !mode.bindings.onActivateTimed.isEmpty { parts.append(String(localized: "Mac commands")) }
+        if mode.bindings.musicViaNowPlaying { parts.append(String(localized: "music via player")) }
+        return parts.isEmpty ? String(localized: "Default targets") : parts.joined(separator: " · ")
     }
 
     private var modesEmptyCard: some View {

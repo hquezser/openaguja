@@ -32,6 +32,22 @@ extension ZeTimeBluetoothManager {
         return values
     }
 
+    /// Category under which a message shows on the watch right now, `nil`
+    /// if none does. The watch answers OK but shows nothing during
+    /// do-not-disturb, or when the category of the message is off.
+    @MainActor
+    func visibleMessageKind(now: Date = Date()) async -> NotificationKind? {
+        if case .doNotDisturb(true, let start, let end)? = try? await readSetting(.doNotDisturb) {
+            let time = Calendar.current.dateComponents([.hour, .minute], from: now)
+            if ActionRouter.isQuiet(at: (time.hour ?? 0) * 60 + (time.minute ?? 0),
+                                    from: Int(start.hour) * 60 + Int(start.minute),
+                                    to: Int(end.hour) * 60 + Int(end.minute)) { return nil }
+        }
+        guard case .notificationSwitches(_, _, let sms, let social, let email, _)?
+            = try? await readSetting(.notificationSwitches) else { return .social }
+        return social ? .social : sms ? .sms : email ? .email : nil
+    }
+
     @MainActor
     func readButtons() async throws -> [ButtonFunction] {
         parseButtonFunctions(payload: try await request(.getButtonFunctions, label: String(localized: "Reading buttons")))

@@ -244,8 +244,25 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             if let pending { accepted = await pushModeButtons(pending) }
             guard !syncModeAgain else { continue }
             if await !syncHeartRate(pending: pending != nil) { accepted = false }
-            if let pending, accepted { router.markPushedToWatch(pending) }
+            if let pending, accepted, router.activeMode?.id == pending.id {
+                router.markPushedToWatch(pending)
+                await remindButtons(of: pending)
+            }
         } while syncModeAgain
+    }
+
+    /// Tells the wearer what the buttons do now, once the watch has them.
+    /// Neither sent nor counted when the watch would hide it.
+    @MainActor
+    private func remindButtons(of mode: RouteMode) async {
+        guard let text = router.reminderDue(for: mode) else { return }
+        guard let kind = await bluetooth.visibleMessageKind() else {
+            log.add(.info, "Button reminder skipped: the watch hides messages (do not disturb, or categories off)")
+            return
+        }
+        guard router.activeMode?.id == mode.id else { return }
+        bluetooth.sendNotification(kind: kind, title: String(localized: "Mode \(mode.label)"), body: text)
+        router.countReminder(text, for: mode)
     }
 
     /// Cardio du mode actif, ou retour au profil énergétique quand le

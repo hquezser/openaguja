@@ -199,6 +199,43 @@ struct ProfileSmoke {
         precondition(send(nil, true, 15, nil) == nil, "jamais réglé par l'app")
         print("8-9. mode poussé sur la montre, cardio rendu OK")
 
+        // 10. Button reminder: what changes between modes first, five times
+        //     per mode, again after new labels or when switched back on.
+        let labelled = #"{"version":1,"modes":[{"id":"a","label":"A","symbol":"star","targets":{},"labels":{"6":"Leave","1":"Close","3":"Meet","crown":"Siri"}},{"id":"b","label":"B","symbol":"star","targets":{},"labels":{"1":"Close","3":"TV","6":"Leave"}},{"id":"c","label":"C","symbol":"star","targets":{}}]}"#
+        let named = try AppProfile.decode(Data(labelled.utf8)).modes ?? []
+        let again = try AppProfile.decode(try AppProfile(modes: named).jsonData()).modes
+        precondition(again == named, "labels round trip")
+        router.setModes(named)
+        let first = router.reminderDue(for: named[0]) ?? ""
+        precondition(first.hasPrefix("3 Meet, Crown") && first.hasSuffix("Siri, 1 Close, 6 Leave"), first)
+        precondition(router.reminderDue(for: named[1]) == "3 TV, 1 Close, 6 Leave")
+        precondition(router.reminderDue(for: named[2]) == nil, "nothing to say without labels")
+        for _ in 0..<ActionRouter.reminderLimit {
+            precondition(router.reminderDue(for: named[0]) == first, "due until it was sent five times")
+            router.countReminder(first, for: named[0])
+        }
+        precondition(router.reminderDue(for: named[0]) == nil, "then nothing")
+        precondition(ActionRouter(defaults: store).reminderDue(for: named[0]) == nil, "still nothing after a restart")
+        precondition(router.reminderDue(for: named[1]) != nil, "each mode has its own count")
+        var renamed = named[0]
+        renamed.labels["6"] = "Away"
+        router.setModes([renamed, named[1]])
+        precondition(router.reminderDue(for: renamed) != nil, "new labels start again")
+        router.setModes(named)
+        router.remindsButtons = false
+        precondition(router.reminderDue(for: named[1]) == nil && !ActionRouter(defaults: store).remindsButtons, "switched off, and stays off")
+        router.remindsButtons = true
+        precondition(router.reminderDue(for: named[0]) == first, "switched back on")
+        do {
+            _ = try AppProfile.decode(Data(labelled.replacingOccurrences(of: #""crown""#, with: #""7""#).utf8))
+            fatalError("unknown gesture expected to fail")
+        } catch { precondition(error as? ProfileError == .unknownLabels(["a 7"]), "\(error)") }
+        // Same windows as tried on the emulated watch, its clock at 23:00.
+        for (start, end, quiet) in [(22, 7, true), (12, 14, false), (22, 23, true), (23, 7, true), (8, 8, false)] {
+            precondition(ActionRouter.isQuiet(at: 23 * 60, from: start * 60, to: end * 60) == quiet, "\(start)-\(end)")
+        }
+        print("10. button reminder OK")
+
         // Arguments supplémentaires : chemins de profils à valider
         // (ex. la config personnelle hors dépôt).
         for path in CommandLine.arguments.dropFirst() {

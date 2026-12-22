@@ -16,14 +16,44 @@ struct RouteMode: Codable, Identifiable, Hashable {
     /// leur cible par défaut (`ActionRouter.defaultTarget`).
     var targets: [String: ActionRouter.Target] = [:]
     var bindings = Bindings()
+    /// What each button does in this mode, in plain words: gesture id
+    /// (`gestures`) → text. Shown in the app, and sent to the watch when
+    /// the mode changes (`ActionRouter.reminderDue`).
+    var labels: [String: String] = [:]
+
+    /// Gestures `labels` can describe, in display order: the numbers of
+    /// the six-button page, then the physical buttons.
+    static let gestures: [(id: String, name: String)] = (1...6).map { ("\($0)", "\($0)") } + [
+        ("crown", String(localized: "Crown")),
+        ("crown_double", String(localized: "Double click")),
+        ("crown_long", String(localized: "Long press")),
+        ("top", String(localized: "Top button")),
+        ("bottom", String(localized: "Bottom button")),
+    ]
+
+    /// Reminder text for the watch. What changes from one mode to another
+    /// comes first: the message list of the watch only shows one line.
+    /// Commas, not line breaks: the watch draws those as a character.
+    func reminder(among modes: [RouteMode]) -> String {
+        let others = modes.filter { $0.id != id && !$0.labels.isEmpty }
+        let known = Self.gestures.filter { labels[$0.id] != nil }
+        let changing = known.filter { gesture in others.contains { $0.labels[gesture.id] != labels[gesture.id] } }
+        let fixed = known.filter { gesture in !changing.contains { $0.id == gesture.id } }
+        return (changing + fixed).map { gesture in
+            let text = labels[gesture.id] ?? ""
+            return gesture.id == gesture.name ? "\(gesture.name) \(text)" : String(localized: "\(gesture.name): \(text)")
+        }.joined(separator: ", ")
+    }
 
     init(id: String, label: String, symbol: String,
-         targets: [String: ActionRouter.Target] = [:], bindings: Bindings = .init()) {
+         targets: [String: ActionRouter.Target] = [:], bindings: Bindings = .init(),
+         labels: [String: String] = [:]) {
         self.id = id
         self.label = label
         self.symbol = symbol
         self.targets = targets
         self.bindings = bindings
+        self.labels = labels
     }
 
     /// `targets` arrive en `{actionId: cible}` — les valeurs sont
@@ -35,6 +65,7 @@ struct RouteMode: Codable, Identifiable, Hashable {
         symbol = try container.decode(String.self, forKey: .symbol)
         targets = try container.decodeTargetMap(forKey: .targets)
         bindings = try container.decodeIfPresent(Bindings.self, forKey: .bindings) ?? .init()
+        labels = try container.decodeIfPresent([String: String].self, forKey: .labels) ?? [:]
     }
 
     /// Effets de bord d'un mode : hooks à l'activation, remap des
@@ -296,6 +327,16 @@ final class ActionRouter: ObservableObject {
     @Published var hapticOnFailure: Bool {
         didSet { defaults.set(hapticOnFailure, forKey: Self.hapticFailureKey) }
     }
+    /// Message on the watch when the mode changes, saying what the buttons
+    /// do. Turning it back on starts the count again.
+    @Published var remindsButtons: Bool {
+        didSet {
+            defaults.set(remindsButtons, forKey: Self.remindsKey)
+            if remindsButtons { defaults.removeObject(forKey: Self.remindersSentKey) }
+        }
+    }
+    /// Reminders sent for each mode before the buttons count as known.
+    static let reminderLimit = 5
 
     /// Clés UserDefaults — internes pour `Profile.swift` (export/apply).
     static let targetsKey = "router.targets"
@@ -307,6 +348,8 @@ final class ActionRouter: ObservableObject {
     static let modesKey = "router.modes"
     static let hapticSuccessKey = "router.hapticSuccess"
     static let hapticFailureKey = "router.hapticFailure"
+    static let remindsKey = "router.remindsButtons"
+    static let remindersSentKey = "router.remindersSent"
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -317,6 +360,7 @@ final class ActionRouter: ObservableObject {
         modes = Self.loadModes(from: defaults)
         hapticOnSuccess = defaults.object(forKey: Self.hapticSuccessKey) as? Bool ?? true
         hapticOnFailure = defaults.object(forKey: Self.hapticFailureKey) as? Bool ?? true
+        remindsButtons = defaults.object(forKey: Self.remindsKey) as? Bool ?? true
         activeMode = modes.first { $0.id == defaults.string(forKey: Self.modeKey) }
         // Le mode actif doit refléter sa table : des cibles devenues
         // invalides (ancienne version) retomblent sur les défauts du mode.
@@ -415,6 +459,30 @@ final class ActionRouter: ObservableObject {
     func markPushedToWatch(_ mode: RouteMode) {
         guard defaults.string(forKey: Self.pendingWatchKey) == mode.id else { return }
         defaults.removeObject(forKey: Self.pendingWatchKey)
+    }
+
+    /// Reminders sent for each mode, by text: new labels start from zero.
+    private var remindersSent: [String: [String: Int]] {
+        get { defaults.dictionary(forKey: Self.remindersSentKey) as? [String: [String: Int]] ?? [:] }
+        set { defaults.set(newValue, forKey: Self.remindersSentKey) }
+    }
+
+    /// Reminder still to send for this mode, `nil` once it was sent
+    /// `reminderLimit` times.
+    func reminderDue(for mode: RouteMode) -> String? {
+        let text = mode.reminder(among: modes)
+        guard remindsButtons, !text.isEmpty else { return nil }
+        return remindersSent[mode.id]?[text] ?? 0 < Self.reminderLimit ? text : nil
+    }
+
+    func countReminder(_ text: String, for mode: RouteMode) {
+        remindersSent[mode.id] = [text: (remindersSent[mode.id]?[text] ?? 0) + 1]
+    }
+
+    /// Do-not-disturb hours as the watch applies them, in minutes of the
+    /// day: both ends included, may cross midnight.
+    static func isQuiet(at now: Int, from start: Int, to end: Int) -> Bool {
+        start <= end ? (start...end).contains(now) : now >= start || now <= end
     }
 
     /// Intervalle cardio à envoyer à la montre, `nil` = rien à changer.

@@ -23,6 +23,9 @@
       "id": "desk",
       "label": "Bureau",
       "symbol": "desktopcomputer",
+      "labels": {
+        "crown": "Dictée sur le Mac"
+      },
       "targets": {
         "play": "appleMusic",
         "pause": "appleMusic",
