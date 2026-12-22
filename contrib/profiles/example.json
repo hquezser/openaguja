@@ -16,8 +16,7 @@
       "next": "webhook"
     },
     "hapticOnSuccess": true,
-    "hapticOnFailure": true,
-    "hapticPattern": "short"
+    "hapticOnFailure": true
   },
   "modes": [
     {

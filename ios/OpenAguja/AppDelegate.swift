@@ -46,6 +46,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         config: { [weak self] in self?.bridge.config ?? WebhookConfig() },
         token: { Keychain.token() }
     )
+    private lazy var buzzer = WristBuzzer(
+        isReady: { [weak self] in self?.bluetooth.isReady ?? false },
+        setMotor: { [weak self] in self?.bluetooth.findWatch(start: $0) }
+    )
     private var weatherTimer: Timer?
 
     /// Délai sans rotation avant d'envoyer l'événement volume (webhook
@@ -84,11 +88,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         // Retour haptique « au poignet » : vibration de la montre après
         // chaque résultat d'action routée vers le webhook ou le daemon.
-        bridge.onSendResult = { [weak self] success in
-            self?.wristHaptic(success: success)
+        bridge.onSendResult = { [weak self] answer in
+            self?.wristHaptic(answer)
         }
-        macd.onSendResult = { [weak self] success in
-            self?.wristHaptic(success: success)
+        macd.onSendResult = { [weak self] answer in
+            self?.wristHaptic(answer)
         }
         // Activation d'un mode contextuel : hooks daemon, intervalle
         // cardio et remap des boutons physiques sur la montre.
@@ -99,6 +103,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             // Reconnexion : la file d'attente repart (critère « renvoi à la
             // reconnexion ») puis les synchros métier.
             Task { @MainActor in self?.telemetry.flush() }
+            self?.buzzer.connectionReady()
             self?.connectionReady()
         }
         Task { @MainActor in telemetry.attach(watch: bluetooth) }
@@ -337,17 +342,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
     }
 
-    /// Vibre la montre selon le motif configuré dans l'onglet Routage.
-    /// `findDevice start/stop` pilote le moteur : chaque événement de la
-    /// séquence allume ou éteint la vibration à son délai.
-    private func wristHaptic(success: Bool) {
-        let enabled = success ? router.hapticOnSuccess : router.hapticOnFailure
-        guard enabled, bluetooth.isReady else { return }
-        for event in router.hapticPattern.buzzEvents {
-            DispatchQueue.main.asyncAfter(deadline: .now() + event.delay) { [weak self] in
-                self?.bluetooth.findWatch(start: event.on)
-            }
-        }
+    /// Répond au poignet : 1 courte = oui, 2 courtes = non, 1 longue = je
+    /// ne sais pas (`WristAnswer`), selon les réglages de l'onglet Routage.
+    private func wristHaptic(_ answer: WristAnswer) {
+        guard answer == .yes ? router.hapticOnSuccess : router.hapticOnFailure else { return }
+        buzzer.play(answer)
     }
 
     /// À chaque connexion : météo et synchro d'activité si périmées.

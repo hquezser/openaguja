@@ -10,8 +10,6 @@ enum ProfileError: LocalizedError, Equatable {
     case unknownTargets([String])
     /// Identifiant d'action inconnu dans un `targets`.
     case unknownActions([String])
-    /// `hapticPattern` qui n'est pas un `HapticPattern` connu.
-    case invalidHapticPattern(String)
     /// Deux modes partagent le même `id`.
     case duplicateModeIDs([String])
 
@@ -23,8 +21,6 @@ enum ProfileError: LocalizedError, Equatable {
             return String(localized: "Unknown target(s): \(names.joined(separator: ", "))")
         case .unknownActions(let names):
             return String(localized: "Unknown action(s): \(names.joined(separator: ", "))")
-        case .invalidHapticPattern(let pattern):
-            return String(localized: "Unknown vibration pattern: “\(pattern)”")
         case .duplicateModeIDs(let ids):
             return String(localized: "Duplicate mode id(s): \(ids.joined(separator: ", "))")
         }
@@ -72,7 +68,8 @@ struct AppProfile: Codable, Equatable {
         var shortcuts: [String: String]?
         var hapticOnSuccess: Bool?
         var hapticOnFailure: Bool?
-        /// rawValue `HapticPattern` ("short" / "double" / "long").
+        /// Ancien réglage, encore accepté mais ignoré : chaque réponse a
+        /// désormais son motif fixe (`WristAnswer`).
         var hapticPattern: String?
 
         init(targets: [String: ActionRouter.Target]? = nil,
@@ -137,9 +134,6 @@ struct AppProfile: Codable, Equatable {
             check(targets: mode.targets)
         }
         if !badActions.isEmpty { throw ProfileError.unknownActions(badActions.sorted()) }
-        if let pattern = routing?.hapticPattern, HapticPattern(rawValue: pattern) == nil {
-            throw ProfileError.invalidHapticPattern(pattern)
-        }
         let ids = (modes ?? []).map(\.id)
         let dupes = Set(ids.filter { id in ids.filter { $0 == id }.count > 1 })
         if !dupes.isEmpty { throw ProfileError.duplicateModeIDs(dupes.sorted()) }
@@ -179,12 +173,9 @@ struct AppProfile: Codable, Equatable {
         if defaults.object(forKey: ActionRouter.hapticFailureKey) != nil {
             routing.hapticOnFailure = defaults.object(forKey: ActionRouter.hapticFailureKey) as? Bool
         }
-        if let pattern = defaults.string(forKey: ActionRouter.hapticPatternKey) {
-            routing.hapticPattern = pattern
-        }
         profile.routing = (routing.targets != nil || routing.shortcuts != nil
-            || routing.hapticOnSuccess != nil || routing.hapticOnFailure != nil
-            || routing.hapticPattern != nil) ? routing : nil
+            || routing.hapticOnSuccess != nil || routing.hapticOnFailure != nil)
+            ? routing : nil
         if let data = defaults.data(forKey: ActionRouter.modesKey),
            let modes = try? JSONDecoder().decode([RouteMode].self, from: data),
            !modes.isEmpty
@@ -221,9 +212,6 @@ struct AppProfile: Codable, Equatable {
             }
             if let hapticOnFailure = routing.hapticOnFailure {
                 defaults.set(hapticOnFailure, forKey: ActionRouter.hapticFailureKey)
-            }
-            if let hapticPattern = routing.hapticPattern {
-                defaults.set(hapticPattern, forKey: ActionRouter.hapticPatternKey)
             }
         }
         if let modes {

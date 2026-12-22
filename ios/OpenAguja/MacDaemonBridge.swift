@@ -22,7 +22,7 @@ final class MacDaemonBridge: ObservableObject {
 
     /// Appelé sur le main thread après chaque résultat d'envoi — pilote
     /// le retour haptique « au poignet » comme pour le webhook.
-    var onSendResult: ((Bool) -> Void)?
+    var onSendResult: ((WristAnswer) -> Void)?
 
     /// Clé UserDefaults — interne pour `Profile.swift` (export/apply).
     static let baseURLKey = "macd.baseURL"
@@ -94,12 +94,12 @@ final class MacDaemonBridge: ObservableObject {
             .replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
         guard !clean.isEmpty, let url = URL(string: "\(clean)/cmd/\(command)") else {
             publish(String(localized: "Mac daemon not configured (settings)"))
-            publishResult(success: false, status: nil)
+            publishResult(status: nil)
             return
         }
         guard let token = Keychain.macdToken(), !token.isEmpty else {
             publish(String(localized: "Daemon token missing (settings)"))
-            publishResult(success: false, status: nil)
+            publishResult(status: nil)
             return
         }
         log.add(.http, "→ macd \(command)")
@@ -121,7 +121,9 @@ final class MacDaemonBridge: ObservableObject {
         #endif
         URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
             #if canImport(UIKit)
-                defer { UIApplication.shared.endBackgroundTask(backgroundTask) }
+                // Rendue sur le main thread, après le résultat : la
+                // vibration a le temps de prendre sa propre tâche de fond.
+                defer { DispatchQueue.main.async { UIApplication.shared.endBackgroundTask(backgroundTask) } }
             #endif
             self?.handle(data: data, response: response, error: error, actionId: command)
         }.resume()
@@ -168,7 +170,7 @@ final class MacDaemonBridge: ObservableObject {
     private func handle(data: Data?, response: URLResponse?, error: Error?, actionId: String) {
         if let error {
             publish(String(localized: "Network error: \(error.localizedDescription)"))
-            publishResult(success: false, status: 0)
+            publishResult(status: 0)
             return
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -176,7 +178,7 @@ final class MacDaemonBridge: ObservableObject {
         // Le daemon répond 200 même si la commande shell échoue
         // (`{"ok":false,"exit":1}`) : le champ `ok` pilote le succès.
         let commandOK = body?["ok"] as? Bool ?? true
-        publishResult(success: (200...299).contains(status) && commandOK, status: status)
+        publishResult(status: status, body: body)
         if (200...299).contains(status) {
             let detail = body?["stderr"] as? String
             publish(detail?.isEmpty == false ? detail! : (commandOK ? "OK" : "Command failed (exit \(body?["exit"] ?? "?"))"))
@@ -189,17 +191,18 @@ final class MacDaemonBridge: ObservableObject {
         }
     }
 
-    private func publishResult(success: Bool, status: Int?) {
+    private func publishResult(status: Int?, body: [String: Any]? = nil) {
+        let answer = WristAnswer(status: status, body: body)
         if Thread.isMainThread {
-            applyResult(success: success, status: status)
+            applyResult(answer, status: status)
         } else {
-            DispatchQueue.main.async { self.applyResult(success: success, status: status) }
+            DispatchQueue.main.async { self.applyResult(answer, status: status) }
         }
     }
 
-    private func applyResult(success: Bool, status: Int?) {
+    private func applyResult(_ answer: WristAnswer, status: Int?) {
         lastHTTPStatus = status
-        onSendResult?(success)
+        onSendResult?(answer)
     }
 
     private func publish(_ text: String) {

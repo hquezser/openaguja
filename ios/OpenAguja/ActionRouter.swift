@@ -179,40 +179,6 @@ struct RouteMode: Codable, Identifiable, Hashable {
     static let crownShortMusic: UInt8 = 4
 }
 
-/// Motif du retour haptique « au poignet » après une action routée vers
-/// le webhook ou le daemon.
-enum HapticPattern: String, CaseIterable, Identifiable {
-    case short, double, long
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .short: return String(localized: "Short")
-        case .double: return String(localized: "Double")
-        case .long: return String(localized: "Long")
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .short: return "waveform.path"
-        case .double: return "waveform.path.ecg"
-        case .long: return "waveform"
-        }
-    }
-
-    /// Séquences (délai en s, actif) jouées via `findDevice` start/stop —
-    /// la montre vibre tant que `start` est vrai.
-    var buzzEvents: [(delay: TimeInterval, on: Bool)] {
-        switch self {
-        case .short: return [(0, true), (0.4, false)]
-        case .double: return [(0, true), (0.35, false), (0.6, true), (0.95, false)]
-        case .long: return [(0, true), (1.2, false)]
-        }
-    }
-}
-
 /// Où envoyer chaque action de la montre (boutons musique, molette,
 /// trouver le téléphone…). Configurable par action, mémorisé localement.
 final class ActionRouter: ObservableObject {
@@ -283,15 +249,13 @@ final class ActionRouter: ObservableObject {
     /// Appelé après chaque `apply(mode:)` — l'app exécute les hooks du
     /// mode (commandes daemon, intervalle cardio, remap des boutons).
     var onActivate: ((RouteMode) -> Void)?
-    /// Retour haptique « au poignet » après un résultat webhook.
+    /// Retour haptique « au poignet » (`WristAnswer`) : réussite, puis
+    /// échec ou réponse incertaine. Les motifs sont fixes.
     @Published var hapticOnSuccess: Bool {
         didSet { defaults.set(hapticOnSuccess, forKey: Self.hapticSuccessKey) }
     }
     @Published var hapticOnFailure: Bool {
         didSet { defaults.set(hapticOnFailure, forKey: Self.hapticFailureKey) }
-    }
-    @Published var hapticPattern: HapticPattern {
-        didSet { defaults.set(hapticPattern.rawValue, forKey: Self.hapticPatternKey) }
     }
 
     /// Clés UserDefaults — internes pour `Profile.swift` (export/apply).
@@ -301,7 +265,6 @@ final class ActionRouter: ObservableObject {
     static let modesKey = "router.modes"
     static let hapticSuccessKey = "router.hapticSuccess"
     static let hapticFailureKey = "router.hapticFailure"
-    static let hapticPatternKey = "router.hapticPattern"
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -312,7 +275,6 @@ final class ActionRouter: ObservableObject {
         modes = Self.loadModes(from: defaults)
         hapticOnSuccess = defaults.object(forKey: Self.hapticSuccessKey) as? Bool ?? true
         hapticOnFailure = defaults.object(forKey: Self.hapticFailureKey) as? Bool ?? true
-        hapticPattern = HapticPattern(rawValue: defaults.string(forKey: Self.hapticPatternKey) ?? "") ?? .short
         activeMode = modes.first { $0.id == defaults.string(forKey: Self.modeKey) }
         // Le mode actif doit refléter sa table : des cibles devenues
         // invalides (ancienne version) retomblent sur les défauts du mode.
@@ -330,7 +292,6 @@ final class ActionRouter: ObservableObject {
         if let activeMode { syncTargets(to: activeMode) }
         hapticOnSuccess = defaults.object(forKey: Self.hapticSuccessKey) as? Bool ?? true
         hapticOnFailure = defaults.object(forKey: Self.hapticFailureKey) as? Bool ?? true
-        hapticPattern = HapticPattern(rawValue: defaults.string(forKey: Self.hapticPatternKey) ?? "") ?? .short
     }
 
     private static func loadModes(from defaults: UserDefaults) -> [RouteMode] {

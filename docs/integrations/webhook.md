@@ -50,6 +50,18 @@ is never logged or exported in profiles.
 - **401/403** = token refused.
 - Anything else = HTTP error shown with status.
 
+The watch buzzes the outcome (Mac daemon replies follow the same rules):
+
+| Buzz | Meaning | When |
+|---|---|---|
+| 1 short | yes / done | 2xx |
+| 2 short | no / failed | 2xx with `"ok": false`, other HTTP errors, missing configuration |
+| 1 long | don't know | no response, 202, 408, 502, 503, 504 |
+
+On a 2xx reply, an optional `"result": "yes" | "no" | "unknown"` field
+overrides the rest — use it to answer a question, or to say that the
+action is still running.
+
 Receivers **should answer 2xx to the `test` action** — it is what the
 "Tester la connexion" button sends. Any HTTP status already proves the
 server is reachable; 401/403 specifically means the token was rejected.

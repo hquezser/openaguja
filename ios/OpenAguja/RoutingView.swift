@@ -268,25 +268,14 @@ struct RoutingView: View {
         ZTSection(title: "Haptic feedback") {
             ZTList {
                 ZTRow(icon: "checkmark.circle", iconTint: ZTColor.success, iconBg: ZTColor.success,
-                      label: "On success (HTTP 200)") {
+                      label: "Done: 1 short buzz") {
                     Toggle("", isOn: $router.hapticOnSuccess).labelsHidden().tint(ZTColor.success)
                 }
                 ZTRowDivider()
                 ZTRow(icon: "xmark.circle", iconTint: ZTColor.danger, iconBg: ZTColor.danger,
-                      label: "On failure / offline") {
+                      label: "Failed: 2 short buzzes", sub: "No clear answer: 1 long buzz") {
                     Toggle("", isOn: $router.hapticOnFailure).labelsHidden().tint(ZTColor.danger)
                 }
-                ZTRowDivider()
-                HStack(spacing: 12) {
-                    ZTIconTile(symbol: router.hapticPattern.symbol, tint: ZTColor.accent, bg: ZTColor.accent)
-                    Text("Vibration pattern").font(.callout).foregroundStyle(ZTColor.foreground)
-                    Spacer()
-                    Picker("", selection: $router.hapticPattern) {
-                        ForEach(HapticPattern.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.menu).labelsHidden()
-                }
-                .padding(.horizontal, 16).padding(.vertical, 10)
             }
         }
     }
