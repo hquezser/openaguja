@@ -70,12 +70,17 @@ struct RouteMode: Codable, Identifiable, Hashable {
         /// Les actions musique ignorent la source choisie sur la montre
         /// et passent par MediaRemote (Deezer et autres lecteurs).
         var musicViaNowPlaying = false
+        /// L'écran musique de la montre sert de palette de commandes :
+        /// les actions musique suivent les cibles du mode et le lecteur
+        /// Deezer est ignoré (pas de MediaRemote, pas d'ouverture de
+        /// l'app sur l'iPhone). Prime sur `musicViaNowPlaying`.
+        var musicPalette = false
 
         /// Codable est entièrement manuel (clés de `buttons` texte,
         /// champs vides omis) — la synthèse ne fournit pas CodingKeys.
         enum CodingKeys: String, CodingKey {
             case onActivate, onActivateTimed, heartRateMinutes
-            case daemonCommands, daemonEndCommands, buttons, musicViaNowPlaying
+            case daemonCommands, daemonEndCommands, buttons, musicViaNowPlaying, musicPalette
         }
 
         init() {}
@@ -83,7 +88,7 @@ struct RouteMode: Codable, Identifiable, Hashable {
         init(onActivate: [String] = [], onActivateTimed: [TimedCommand] = [],
              heartRateMinutes: Int? = nil, daemonCommands: [String: String] = [:],
              daemonEndCommands: [String: String] = [:], buttons: [UInt8: UInt8] = [:],
-             musicViaNowPlaying: Bool = false) {
+             musicViaNowPlaying: Bool = false, musicPalette: Bool = false) {
             self.onActivate = onActivate
             self.onActivateTimed = onActivateTimed
             self.heartRateMinutes = heartRateMinutes
@@ -91,6 +96,7 @@ struct RouteMode: Codable, Identifiable, Hashable {
             self.daemonEndCommands = daemonEndCommands
             self.buttons = buttons
             self.musicViaNowPlaying = musicViaNowPlaying
+            self.musicPalette = musicPalette
         }
 
         /// Tous les champs sont optionnels à la lecture : un JSON de
@@ -120,6 +126,7 @@ struct RouteMode: Codable, Identifiable, Hashable {
                 buttons = [:]
             }
             musicViaNowPlaying = try container.decodeIfPresent(Bool.self, forKey: .musicViaNowPlaying) ?? false
+            musicPalette = try container.decodeIfPresent(Bool.self, forKey: .musicPalette) ?? false
         }
 
         /// N'écrit que les champs non vides : les profils restent lisibles.
@@ -135,6 +142,7 @@ struct RouteMode: Codable, Identifiable, Hashable {
                 try container.encode(json, forKey: .buttons)
             }
             if musicViaNowPlaying { try container.encode(true, forKey: .musicViaNowPlaying) }
+            if musicPalette { try container.encode(true, forKey: .musicPalette) }
         }
 
         /// Première plage horaire contenant `date` (heure locale) —

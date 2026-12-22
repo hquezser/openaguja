@@ -144,7 +144,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             replyText = text
         }
         let mode = router.activeMode
-        if ZeTimeBluetoothManager.musicActionIds.contains(id),
+        // Mode « palette » : l'écran musique est une palette de commandes,
+        // la source Deezer/NowPlaying est ignorée au profit des cibles.
+        let palette = mode?.bindings.musicPalette == true
+        if !palette, ZeTimeBluetoothManager.musicActionIds.contains(id),
            bluetooth.musicSource.id == "deezer" || mode?.bindings.musicViaNowPlaying == true
         {
             controlNowPlaying(id)
@@ -244,7 +247,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// Lecteur Deezer choisi sur la montre : ouvre l'app (premier plan
     /// seulement, iOS l'interdit sinon).
     private func musicSourceChanged(_ source: ZeTimeBluetoothManager.MusicSource) {
-        if source.id == "deezer" {
+        // En mode palette, Deezer n'est qu'un libellé d'écran : ni app à
+        // ouvrir, ni volume absolu à synchroniser.
+        if source.id == "deezer", router.activeMode?.bindings.musicPalette != true {
             phone.openPlayer(source.id)
             // La molette part du volume réel de l'iPhone.
             volume.prepare()
