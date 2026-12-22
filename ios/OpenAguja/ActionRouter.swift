@@ -260,6 +260,8 @@ final class ActionRouter: ObservableObject {
     /// Appelé après chaque `apply(mode:)` — l'app exécute les hooks du
     /// mode (commandes daemon, intervalle cardio, remap des boutons).
     var onActivate: ((RouteMode) -> Void)?
+    /// Appelé quand une retouche manuelle fait quitter le mode actif.
+    var onDeactivate: (() -> Void)?
     /// Retour haptique « au poignet » (`WristAnswer`) : réussite, puis
     /// échec ou réponse incertaine. Les motifs sont fixes.
     @Published var hapticOnSuccess: Bool {
@@ -273,6 +275,9 @@ final class ActionRouter: ObservableObject {
     static let targetsKey = "router.targets"
     static let shortcutsKey = "router.shortcuts"
     static let modeKey = "router.mode"
+    /// Mode dont les réglages montre (boutons, cardio) n'ont pas encore
+    /// tous été acceptés par la montre.
+    static let pendingWatchKey = "router.modePendingWatch"
     static let modesKey = "router.modes"
     static let hapticSuccessKey = "router.hapticSuccess"
     static let hapticFailureKey = "router.hapticFailure"
@@ -343,8 +348,11 @@ final class ActionRouter: ObservableObject {
         targets[id] = target
         defaults.set(targets.mapValues(\.rawValue), forKey: Self.targetsKey)
         // Retouche manuelle : le mode contextuel ne reflète plus la config.
+        let wasActive = activeMode != nil
         activeMode = nil
         defaults.removeObject(forKey: Self.modeKey)
+        defaults.removeObject(forKey: Self.pendingWatchKey)
+        if wasActive { onDeactivate?() }
     }
 
     /// Applique un mode contextuel à toutes les actions (cibles de la
@@ -353,7 +361,34 @@ final class ActionRouter: ObservableObject {
         syncTargets(to: mode)
         activeMode = mode
         defaults.set(mode.id, forKey: Self.modeKey)
+        defaults.set(mode.id, forKey: Self.pendingWatchKey)
         onActivate?(mode)
+    }
+
+    /// Mode actif dont les réglages restent à pousser sur la montre —
+    /// activé hors de portée, ou envoi interrompu. Persisté : survit à un
+    /// redémarrage de l'app.
+    var modePendingOnWatch: RouteMode? {
+        guard let activeMode, defaults.string(forKey: Self.pendingWatchKey) == activeMode.id else { return nil }
+        return activeMode
+    }
+
+    /// La montre a tout accepté pour ce mode (sans effet s'il a changé).
+    func markPushedToWatch(_ mode: RouteMode) {
+        guard defaults.string(forKey: Self.pendingWatchKey) == mode.id else { return }
+        defaults.removeObject(forKey: Self.pendingWatchKey)
+    }
+
+    /// Intervalle cardio à envoyer à la montre, `nil` = rien à changer.
+    /// - `modeMinutes` : intervalle imposé par le mode actif.
+    /// - `pending` : le mode vient d'être activé ou reste à pousser.
+    /// - `usual` : choix habituel de l'utilisateur (profil énergétique).
+    /// - `lastSet` : dernier intervalle envoyé par l'app (`nil` = jamais ;
+    ///   on ne touche alors pas à un réglage fait ailleurs).
+    static func heartRateToSend(modeMinutes: Int?, pending: Bool, usual: Int, lastSet: Int?) -> Int? {
+        if let modeMinutes { return pending ? modeMinutes : nil }
+        guard let lastSet, lastSet != usual else { return nil }
+        return usual
     }
 
     /// Variante par identifiant (intents, profils) : résout le mode

@@ -125,6 +125,19 @@ final class HeartRateService: ObservableObject {
         }
     }
 
+    /// Change l'intervalle courant (mode activé ou quitté). Pendant une
+    /// mesure ou une session, la montre garde l'intervalle rapide : la
+    /// nouvelle valeur devient celle rendue à la fin.
+    @MainActor
+    func setInterval(_ minutes: Int, label: String) async -> Bool {
+        if UserDefaults.standard.object(forKey: Self.savedIntervalKey) != nil {
+            UserDefaults.standard.set(minutes, forKey: Self.savedIntervalKey)
+            settings.lastSetHeartRateInterval = minutes
+            return true
+        }
+        return await settings.apply(.setHeartRateInterval(minutes: UInt8(clamping: minutes)), label: label, on: watch)
+    }
+
     /// Nombre de records cardio stockés sur la montre.
     @MainActor
     private func heartRateRecordCount() async throws -> Int {
