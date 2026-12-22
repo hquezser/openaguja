@@ -21,6 +21,14 @@ enum WatchStore: String, Codable, CaseIterable {
     }
 }
 
+/// Records held by each store of the watch, by its own count (0x52).
+struct WatchMemory: Codable, Equatable {
+    var counts: [WatchStore: Int]
+    var readAt: Date
+    /// Last time the watch confirmed that a clear had worked.
+    var emptiedAt: Date?
+}
+
 /// What a sync needs from the watch: the Bluetooth manager, or an imitation
 /// in the tests.
 @MainActor
@@ -78,6 +86,7 @@ final class ActivityStore: ObservableObject {
         var battery: [BatterySample] = []
         var lastSync: Date?
         var fullStores: Set<WatchStore>?
+        var memory: WatchMemory?
     }
 
     @Published private(set) var steps: [StepSample] = []
@@ -92,6 +101,9 @@ final class ActivityStore: ObservableObject {
     @Published var lastError: String?
     /// Stores left full by the last sync: the watch no longer records there.
     @Published private(set) var fullStores: Set<WatchStore> = []
+    /// What the watch last said it holds. Never deduced from a clear: the
+    /// zeros shown after one are the watch's own answer.
+    @Published private(set) var memory: WatchMemory?
     /// Efface les données de la montre après une synchro réussie (option
     /// Gadgetbridge « ne pas garder les données sur la montre »). On unless
     /// turned off: a watch that is never cleared ends up full.
@@ -138,6 +150,7 @@ final class ActivityStore: ObservableObject {
         batteryHistory = archive.battery + batteryHistory
         lastSync = lastSync ?? archive.lastSync
         fullStores = archive.fullStores ?? []
+        memory = memory ?? archive.memory
         return true
     }
 
@@ -159,7 +172,14 @@ final class ActivityStore: ObservableObject {
         syncing = true
         defer { syncing = false }
         do {
-            for store in WatchStore.allCases { try await sync(store, from: watch) }
+            var cleared: [WatchStore: Int] = [:]
+            for store in WatchStore.allCases { cleared[store] = try await sync(store, from: watch) }
+            // Ask the watch again: its own count is the proof it was emptied.
+            if !cleared.isEmpty, let counts = try? await readCounts(from: watch),
+               cleared.allSatisfy({ counts[$0.key, default: .max] < $0.value })
+            {
+                memory?.emptiedAt = Date()
+            }
             lastSync = Date()
             save()
             lastError = nil
@@ -172,13 +192,14 @@ final class ActivityStore: ObservableObject {
     }
 
     /// Reads one store into the archive, then clears it on the watch, but
-    /// only once every record it holds is saved on the iPhone.
+    /// only once every record it holds is saved on the iPhone. Returns how
+    /// many records were cleared, nil if none.
     @MainActor
-    private func sync(_ store: WatchStore, from watch: ActivitySource) async throws {
-        let count = try await watch.recordCounts()[store] ?? 0
+    private func sync(_ store: WatchStore, from watch: ActivitySource) async throws -> Int? {
+        let count = try await readCounts(from: watch)[store] ?? 0
         let wasFull = count >= store.capacity
         if wasFull { fullStores.insert(store) } else { fullStores.remove(store) }
-        guard count > 0 else { return }
+        guard count > 0 else { return nil }
 
         await beforeStream?()
         let dump = try await watch.fetch(store, count: count)
@@ -187,18 +208,26 @@ final class ActivityStore: ObservableObject {
         log.add(.info, "Activity: \(received) of \(count) \(store.rawValue) records")
         if wasFull { log.add(.error, "The watch's \(store.rawValue) memory was full: it had stopped recording") }
 
-        guard deleteAfterSync else { return }
+        guard deleteAfterSync else { return nil }
         guard received >= count, save() else {
             log.add(.error, "\(store.rawValue): not everything was saved, records left on the watch")
-            return
+            return nil
         }
         // A record added while the others were coming in is not here yet.
-        guard try await watch.recordCounts()[store] == count else {
+        guard try await readCounts(from: watch)[store] == count else {
             log.add(.info, "\(store.rawValue): new record during the sync, cleared next time")
-            return
+            return nil
         }
         try await watch.clear(store)
         fullStores.remove(store)
+        return count
+    }
+
+    @MainActor
+    private func readCounts(from watch: ActivitySource) async throws -> [WatchStore: Int] {
+        let counts = try await watch.recordCounts()
+        memory = WatchMemory(counts: counts, readAt: Date(), emptiedAt: memory?.emptiedAt)
+        return counts
     }
 
     func merge(_ dump: ZeTimeBluetoothManager.ActivityDump) {
@@ -391,7 +420,7 @@ final class ActivityStore: ObservableObject {
         let archive = Archive(
             steps: steps, sleep: sleep, heartRate: heartRate,
             restingHeartRate: restingHeartRate, battery: batteryHistory,
-            lastSync: lastSync, fullStores: fullStores
+            lastSync: lastSync, fullStores: fullStores, memory: memory
         )
         do {
             try JSONEncoder().encode(archive).write(to: fileURL, options: .atomic)

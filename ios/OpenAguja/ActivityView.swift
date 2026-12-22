@@ -33,6 +33,7 @@ struct ActivityView: View {
                 heartCard
                 sleepCard
                 heartRateActions
+                if let memory = activity.memory { memoryCard(memory) }
                 dataCard
             }
             .padding(.horizontal, 16)
@@ -377,6 +378,37 @@ struct ActivityView: View {
                 }
             }
             .font(.caption).foregroundStyle(ZTColor.muted)
+        }
+    }
+
+    // MARK: - Watch memory
+
+    private func memoryCard(_ memory: WatchMemory) -> some View {
+        ZTCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Watch memory").font(.subheadline.weight(.semibold))
+                ForEach(WatchStore.allCases, id: \.self) { store in
+                    let count = memory.counts[store] ?? 0
+                    VStack(spacing: 4) {
+                        HStack {
+                            Text(store.label)
+                            Spacer()
+                            Text(verbatim: "\(count) / \(store.capacity)").monospacedDigit()
+                        }
+                        .font(.subheadline)
+                        ProgressView(value: Double(min(count, store.capacity)), total: Double(store.capacity))
+                            .tint(count >= store.capacity ? ZTColor.warning : ZTColor.primary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    if let emptied = memory.emptiedAt {
+                        Text("Emptied: \(emptied.formatted(date: .abbreviated, time: .shortened))")
+                    }
+                    Text("Read from the watch: \(memory.readAt.formatted(date: .abbreviated, time: .shortened))")
+                }
+                .font(.caption).foregroundStyle(ZTColor.muted)
+            }
         }
     }
 

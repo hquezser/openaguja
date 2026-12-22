@@ -31,9 +31,12 @@ final class ImitatedWatch: ActivitySource {
         return dump
     }
 
+    /// Says OK to a clear and keeps everything.
+    var ignoresClear = false
+
     func clear(_ store: WatchStore) async throws {
         cleared.append(store)
-        counts[store] = 0
+        if !ignoresClear { counts[store] = 0 }
     }
 
     func batteryLevel() async -> Int? { 80 }
@@ -67,7 +70,9 @@ struct ActivitySmoke {
         precondition(watch.cleared == [.steps, .sleep, .heartRate], "\(watch.cleared)")
         precondition(activity.fullStores.isEmpty && activity.lastError == nil && !activity.syncing)
         precondition(watch.journal == ["mode", "read steps", "mode", "read sleep", "mode", "read heartRate"], "\(watch.journal)")
+        precondition(activity.memory?.counts == [.steps: 0, .sleep: 0, .heartRate: 0] && activity.memory?.emptiedAt != nil)
         let saved = store("a.json")
+        precondition(saved.memory == activity.memory, "the proof is kept")
         precondition(saved.steps.count == 409 && saved.sleep.count == 12 && saved.heartRate.count == 1024, "all of it on disk")
         await activity.sync(from: watch)
         precondition(watch.journal.count == 6 && watch.cleared.count == 3, "an empty store is neither read nor cleared")
@@ -145,7 +150,18 @@ struct ActivitySmoke {
         precondition(aside.count == 1 && watch.cleared == [.steps] && store("f.json").steps.count == 3, "\(aside)")
         print("7. damaged history set aside")
 
-        // 8. Watch out of reach: nothing happens.
+        // A clear acknowledged but not done is never shown as emptied.
+        watch = ImitatedWatch()
+        watch.counts[.steps] = 7
+        watch.ignoresClear = true
+        activity = store("g.json")
+        await activity.sync(from: watch)
+        precondition(watch.cleared == [.steps] && activity.memory?.counts[.steps] == 7 && activity.memory?.emptiedAt == nil)
+        watch = ImitatedWatch()
+        activity = store("f.json")
+        print("8. clear not done: not shown as emptied")
+
+        // 9. Watch out of reach: nothing happens.
         watch.isReady = false
         await activity.sync(from: watch)
         precondition(activity.lastError != nil && activity.steps.count == 3)

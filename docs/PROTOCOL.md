@@ -199,7 +199,8 @@ also seen full on a real watch.
 - Clear = `6F <opcode> 71 01 00 00 8F`, acked by `0x01`. It empties the whole
   store, records added since the read included. The iOS app therefore clears
   only once every index has arrived and is saved, and `0x52` still gives the
-  same count. Clearing has only been run in the emulator so far.
+  same count. Confirmed on a real
+  watch (2026-12-23): all three counts read back as 0.
 
 ## Physical buttons (0x2E)
 

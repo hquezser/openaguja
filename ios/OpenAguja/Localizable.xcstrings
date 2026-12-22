@@ -11,6 +11,36 @@
         }
       }
     },
+    "Emptied: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vidée : %@"
+          }
+        }
+      }
+    },
+    "Read from the watch: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lu sur la montre : %@"
+          }
+        }
+      }
+    },
+    "Watch memory" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mémoire de la montre"
+          }
+        }
+      }
+    },
     "—" : {
       "localizations" : {
         "fr" : {
