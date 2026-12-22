@@ -65,8 +65,9 @@ struct RouteMode: Codable, Identifiable, Hashable {
         /// l'activation. Seules les fonctions 4 (musique), 6 (appareil
         /// photo) et 16 (trouver le téléphone) émettent des événements
         /// routables ; les autres agissent localement sur la montre.
-        /// La 20 (`sendEventFunction`) envoie l'appui sans ouvrir d'écran,
-        /// avec le firmware patché `rawbuttons` seulement.
+        /// Avec un firmware patché seulement : la 20 (`sendEventFunction`)
+        /// envoie l'appui sans ouvrir d'écran, la 21 (`openRemoteFunction`)
+        /// ouvre la page à six boutons.
         /// JSON : objet à clés texte, ex. `"buttons": {"3": 6, "4": 16}`.
         var buttons: [UInt8: UInt8] = [:]
         /// Les actions musique ignorent la source choisie sur la montre
@@ -254,6 +255,11 @@ final class ActionRouter: ObservableObject {
     /// Fonction 0x2E « envoyer l'appui au téléphone » : n'existe qu'avec le
     /// patch firmware `rawbuttons`, une montre d'origine la refuse.
     static let sendEventFunction: UInt8 = 20
+
+    /// Fonction 0x2E « ouvrir la page à six boutons » (`remoteActions`)
+    /// depuis le cadran : n'existe qu'avec un firmware qui réunit les
+    /// patchs `rawbuttons` et `page4`, tous les autres la refusent.
+    static let openRemoteFunction: UInt8 = 21
 
     /// Gestes envoyés directement par ce patch (0xE8, n = 0x11-0x15). Les
     /// quatre premiers demandent la fonction 20 sur leur bouton ; le

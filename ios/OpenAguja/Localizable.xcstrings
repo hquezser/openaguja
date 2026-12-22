@@ -5731,6 +5731,16 @@
         }
       }
     },
+    "Six-button page (patched firmware)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page à six boutons (firmware patché)"
+          }
+        }
+      }
+    },
     "this watch does not have the patched firmware, the button keeps its previous function" : {
       "localizations" : {
         "fr" : {
@@ -5751,12 +5761,12 @@
         }
       }
     },
-    "Invalid button setting(s): %@ (buttons 1–4, functions 0–20)" : {
+    "Invalid button setting(s): %@ (buttons 1–4, functions 0–21)" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Réglage(s) de bouton invalide(s) : %@ (boutons 1 à 4, fonctions 0 à 20)"
+            "value" : "Réglage(s) de bouton invalide(s) : %@ (boutons 1 à 4, fonctions 0 à 21)"
           }
         }
       }

@@ -187,6 +187,9 @@ The authoritative per-command encoders live in
 - Function 20 (`0x14`) = "send the press to the phone", **`rawbuttons`
   firmware patch only** (see `0xE8` below). Stock 2.0.55 refuses it with
   status 1 and keeps the previous function (emulator, 2026-12-22).
+- Function 21 (`0x15`) = "open the six-button page" straight from the
+  watch face, only with a build that merges `rawbuttons` and `page4`.
+  Stock 2.0.55 and `rawbuttons` alone refuse it (emulator, 2026-12-22).
 - Swipe gestures are **not** configurable — `0x2E` covers buttons only.
 
 ## Notifications & watch→phone events (0x8004)
@@ -223,8 +226,9 @@ the app logs raw bytes.
   it, and routes it as the actions `remote_1`…`remote_6`; webhook/daemon
   results drive the usual haptic feedback. Real-world check:
   [validation/remote-app-0xE8.md](validation/remote-app-0xE8.md).
-- `0xE8` with n = 0x11–0x15 (**`rawbuttons` patch only, tested in the
-  emulator, never on a watch**): a physical gesture sent directly,
+- `0xE8` with n = 0x11–0x15 (**`rawbuttons` patch only**; the double
+  click is confirmed on a real watch, 2026-12-22, the other four in the
+  emulator only): a physical gesture sent directly,
   without opening a screen. No ack.
 
   | n | Gesture | Action id |
@@ -327,8 +331,10 @@ the app logs raw bytes.
   client zip (MIT) ships `tools/fwpatch.py` + `patches/page4`; the
   build only accepts an unmodified `Apollo_2.0.55.bin`. No patched or
   official firmware is redistributed (MyKronoz code). Tested on two
-  watches only (A2.0.55, hardware W07A); a patch that doesn't boot
-  leaves the watch dark or boot-looping, recoverable **only over SWD**.
+  watches only (A2.0.55, hardware W07A). A build merging `page4` and
+  `rawbuttons` runs on a third one, sold as W07B (2026-12-22). A patch
+  that doesn't boot leaves the watch dark or boot-looping, recoverable
+  **only over SWD**.
 - Bootloader = first 64 KB of flash, never changed by updates; it can
   be read (not written) with `0xEE` memory peeks (1024 × 64 B,
   ~30 min). Reference SHA-256, identical on A1.7.44 and A2.0.55

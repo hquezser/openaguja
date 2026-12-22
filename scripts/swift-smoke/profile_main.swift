@@ -72,13 +72,13 @@ struct ProfileSmoke {
             print("4. cible inconnue refusée : \(error)")
         }
 
-        // 4 bis. Gestes directs routables, et fonction 20 dans un mode.
-        let gestures = #"{"version":1,"modes":[{"id":"g","label":"G","symbol":"star","targets":{"button_top":"macDaemon","button_bottom":"webhook","crown_click":"ignore","crown_long":"webhook","crown_double":"webhook"},"bindings":{"buttons":{"4":20}}}]}"#.data(using: .utf8)!
+        // 4 bis. Gestes directs routables, et fonctions 20 et 21 dans un mode.
+        let gestures = #"{"version":1,"modes":[{"id":"g","label":"G","symbol":"star","targets":{"button_top":"macDaemon","button_bottom":"webhook","crown_click":"ignore","crown_long":"webhook","crown_double":"webhook"},"bindings":{"buttons":{"2":21,"4":20}}}]}"#.data(using: .utf8)!
         let gestureMode = try AppProfile.decode(gestures).modes?.first
-        precondition(gestureMode?.bindings.buttons == [4: ActionRouter.sendEventFunction], "fonction 20")
+        precondition(gestureMode?.bindings.buttons == [2: ActionRouter.openRemoteFunction, 4: ActionRouter.sendEventFunction], "fonctions 20 et 21")
         precondition(gestureMode?.targets.count == 5, "cinq gestes")
 
-        for buttons in [#"{"1":21}"#, #"{"5":20}"#, #"{"0":4}"#] {
+        for buttons in [#"{"1":22}"#, #"{"5":20}"#, #"{"0":4}"#] {
             let bad = #"{"version":1,"modes":[{"id":"g","label":"G","symbol":"star","targets":{},"bindings":{"buttons":\#(buttons)}}]}"#
             do {
                 _ = try AppProfile.decode(Data(bad.utf8))

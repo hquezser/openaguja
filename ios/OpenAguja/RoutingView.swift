@@ -20,11 +20,12 @@ enum WatchButtonTables {
         (15, String(localized: "Sleep")), (16, String(localized: "Find phone")), (17, String(localized: "Do not disturb")),
         (18, String(localized: "Silent")), (19, String(localized: "Airplane")),
         (ActionRouter.sendEventFunction, String(localized: "Send to phone (patched firmware)")),
+        (ActionRouter.openRemoteFunction, String(localized: "Six-button page (patched firmware)")),
     ]
 
-    /// Refus de la fonction 20 : la montre a son firmware d'origine.
+    /// Refus de la fonction 20 ou 21 : la montre n'a pas le patch qu'il faut.
     static func isMissingPatch(_ error: Error, function: UInt8) -> Bool {
-        guard function == ActionRouter.sendEventFunction, case WatchError.refused = error else { return false }
+        guard function >= ActionRouter.sendEventFunction, case WatchError.refused = error else { return false }
         return true
     }
 

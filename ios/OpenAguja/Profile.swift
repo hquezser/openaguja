@@ -12,7 +12,7 @@ enum ProfileError: LocalizedError, Equatable {
     case unknownActions([String])
     /// Deux modes partagent le même `id`.
     case duplicateModeIDs([String])
-    /// Bouton hors 1-4 ou fonction hors 0-20 dans un `buttons`.
+    /// Bouton hors 1-4 ou fonction hors 0-21 dans un `buttons`.
     case invalidButtons([String])
 
     var errorDescription: String? {
@@ -26,7 +26,7 @@ enum ProfileError: LocalizedError, Equatable {
         case .duplicateModeIDs(let ids):
             return String(localized: "Duplicate mode id(s): \(ids.joined(separator: ", "))")
         case .invalidButtons(let entries):
-            return String(localized: "Invalid button setting(s): \(entries.joined(separator: ", ")) (buttons 1–4, functions 0–20)")
+            return String(localized: "Invalid button setting(s): \(entries.joined(separator: ", ")) (buttons 1–4, functions 0–21)")
         }
     }
 }
@@ -140,7 +140,7 @@ struct AppProfile: Codable, Equatable {
         if !badActions.isEmpty { throw ProfileError.unknownActions(badActions.sorted()) }
         let badButtons = (modes ?? []).flatMap { mode in
             mode.bindings.buttons
-                .filter { !(1...4).contains($0.key) || $0.value > ActionRouter.sendEventFunction }
+                .filter { !(1...4).contains($0.key) || $0.value > ActionRouter.openRemoteFunction }
                 .map { "\(mode.id) \($0.key): \($0.value)" }
         }
         if !badButtons.isEmpty { throw ProfileError.invalidButtons(badButtons.sorted()) }
