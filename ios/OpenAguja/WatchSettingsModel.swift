@@ -332,19 +332,29 @@ final class WatchSettingsModel: ObservableObject {
         defaults.object(forKey: Key.hrIntervalIntent) as? Int ?? heartRateInterval
     }
 
+    /// Dernier intervalle cardio envoyé par l'app (nil = jamais).
+    var lastSetHeartRateInterval: Int? {
+        get { defaults.object(forKey: Key.hrIntervalIntent) as? Int }
+        set { defaults.set(newValue, forKey: Key.hrIntervalIntent) }
+    }
+
     /// Envoie une commande et mémorise le résultat pour l'affichage.
+    /// Renvoie vrai si la montre l'a acceptée.
     @MainActor
-    func apply(_ command: WatchCommand, label: String, on watch: ZeTimeBluetoothManager) async {
+    @discardableResult
+    func apply(_ command: WatchCommand, label: String, on watch: ZeTimeBluetoothManager) async -> Bool {
         do {
             try await watch.perform(command, label: label)
             if case .setHeartRateInterval(let minutes) = command {
-                defaults.set(Int(minutes), forKey: Key.hrIntervalIntent)
+                lastSetHeartRateInterval = Int(minutes)
             }
             lastError = nil
             lastSuccess = label
             persistLocal()
+            return true
         } catch {
             lastError = "\(label) : \(error.localizedDescription)"
+            return false
         }
     }
 

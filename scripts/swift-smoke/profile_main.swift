@@ -116,6 +116,38 @@ struct ProfileSmoke {
         precondition(motor == [true, false], "arrêt rejoué une fois \(motor)")
         print("6-7. réponses au poignet OK")
 
+        // 8. Mode à pousser sur la montre : persistant, oublié une fois
+        //    accepté ou le mode quitté.
+        let suite = "openaguja-smoke-\(ProcessInfo.processInfo.processIdentifier)"
+        let store = UserDefaults(suiteName: suite)!
+        defer { store.removePersistentDomain(forName: suite) }
+        let router = ActionRouter(defaults: store)
+        var other = mode
+        other.id = "other"
+        router.setModes([mode, other])
+        precondition(router.modePendingOnWatch == nil, "rien à pousser au départ")
+        router.apply(mode: mode)
+        precondition(ActionRouter(defaults: store).modePendingOnWatch?.id == "test", "survit au redémarrage")
+        router.markPushedToWatch(other)
+        precondition(router.modePendingOnWatch?.id == "test", "un autre mode ne solde rien")
+        router.markPushedToWatch(mode)
+        precondition(router.modePendingOnWatch == nil && router.activeMode?.id == "test", "soldé")
+        var left = 0
+        router.onDeactivate = { left += 1 }
+        router.apply(mode: other)
+        router.useAppleMusicForMedia()
+        precondition(router.modePendingOnWatch == nil && left == 1, "mode quitté une fois : \(left)")
+
+        // 9. Cardio : imposé par le mode, puis rendu au choix habituel.
+        let send = ActionRouter.heartRateToSend
+        precondition(send(5, true, 15, 15) == 5, "activation du mode Sport")
+        precondition(send(5, false, 15, 5) == nil, "déjà appliqué")
+        precondition(send(nil, true, 15, 5) == 15, "mode suivant sans cardio")
+        precondition(send(nil, false, 60, 5) == 60, "mode quitté ou reconnexion")
+        precondition(send(nil, true, 15, 15) == nil, "rien à rendre")
+        precondition(send(nil, true, 15, nil) == nil, "jamais réglé par l'app")
+        print("8-9. mode poussé sur la montre, cardio rendu OK")
+
         // Arguments supplémentaires : chemins de profils à valider
         // (ex. la config personnelle hors dépôt).
         for path in CommandLine.arguments.dropFirst() {

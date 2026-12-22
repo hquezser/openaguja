@@ -99,6 +99,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         router.onActivate = { [weak self] mode in
             self?.activateMode(mode)
         }
+        router.onDeactivate = { [weak self] in
+            Task { @MainActor in await self?.syncModeToWatch() }
+        }
         bluetooth.onReady = { [weak self] in
             // Reconnexion : la file d'attente repart (critère « renvoi à la
             // reconnexion ») puis les synchros métier.
@@ -202,8 +205,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     /// Activation d'un mode contextuel : exécute ses hooks — commandes
-    /// daemon (dans l'ordre), intervalle cardio forcé, puis remap des
-    /// boutons physiques sur la montre (uniquement les écarts).
+    /// daemon (dans l'ordre), puis boutons et cardio sur la montre.
     private func activateMode(_ mode: RouteMode) {
         let bindings = mode.bindings
         log.add(.info, "Mode “\(mode.label)” activated")
@@ -214,39 +216,77 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             log.add(.info, "Timed command “\(timed.command)” (mode \(mode.label))")
             macd.send(command: timed.command)
         }
-        if let minutes = bindings.heartRateMinutes {
-            Task { @MainActor in
-                await settings.apply(
-                    .setHeartRateInterval(minutes: UInt8(minutes)),
-                    label: String(localized: "Cardio \(minutes) min (mode \(mode.label))"),
-                    on: bluetooth
-                )
-            }
-        }
-        Task { @MainActor in await pushModeButtons(mode) }
+        Task { @MainActor in await syncModeToWatch() }
+    }
+
+    private var syncingMode = false
+    private var syncModeAgain = false
+
+    /// Aligne la montre sur le mode actif : boutons et cardio. Appelé à
+    /// l'activation, à la sortie d'un mode et à chaque connexion — un mode
+    /// choisi hors de portée est donc poussé au retour de la montre. Un
+    /// seul passage à la fois ; un changement en cours de route relance.
+    @MainActor
+    private func syncModeToWatch() async {
+        guard !syncingMode else { syncModeAgain = true; return }
+        syncingMode = true
+        defer { syncingMode = false }
+        repeat {
+            syncModeAgain = false
+            guard bluetooth.isReady else { return }
+            let pending = router.modePendingOnWatch
+            var accepted = true
+            if let pending { accepted = await pushModeButtons(pending) }
+            guard !syncModeAgain else { continue }
+            if await !syncHeartRate(pending: pending != nil) { accepted = false }
+            if let pending, accepted { router.markPushedToWatch(pending) }
+        } while syncModeAgain
+    }
+
+    /// Cardio du mode actif, ou retour au profil énergétique quand le
+    /// mode n'en impose pas. Faux si la montre a refusé.
+    @MainActor
+    private func syncHeartRate(pending: Bool) async -> Bool {
+        let mode = router.activeMode
+        guard let minutes = ActionRouter.heartRateToSend(
+            modeMinutes: mode?.bindings.heartRateMinutes,
+            pending: pending,
+            usual: Int(EnergyProfile.current.heartRateMinutes),
+            lastSet: settings.lastSetHeartRateInterval
+        ) else { return true }
+        let label = mode?.bindings.heartRateMinutes != nil
+            ? String(localized: "Cardio \(minutes) min (mode \(mode?.label ?? ""))")
+            : String(localized: "Energy profile")
+        return await heartRate.setInterval(minutes, label: label)
     }
 
     /// Pousse sur la montre les fonctions de boutons du mode — ne touche
     /// que les entrées définies et différentes de la table courante.
+    /// Faux si un envoi a échoué.
     @MainActor
-    private func pushModeButtons(_ mode: RouteMode) async {
+    private func pushModeButtons(_ mode: RouteMode) async -> Bool {
         let desired = mode.bindings.buttons
-        guard bluetooth.isReady, !desired.isEmpty else { return }
+        guard !desired.isEmpty else { return true }
         let current = Dictionary(
             bluetooth.buttonFunctions.map { ($0.button, $0.function) },
             uniquingKeysWith: { $1 }
         )
+        var accepted = true
         for (button, function) in desired.sorted(by: { $0.key < $1.key }) where current[button] != function {
+            // Mode changé entre-temps : le passage suivant s'en charge.
+            guard router.activeMode?.id == mode.id else { break }
             do {
                 try await bluetooth.perform(
                     .setButtonFunction(button: button, function: function),
                     label: String(localized: "Mode \(mode.label): \(WatchButtonTables.buttonLabel(button))")
                 )
             } catch {
+                accepted = false
                 log.add(.error, "Remap mode \(mode.label) : \(error.localizedDescription)")
             }
         }
         await bluetooth.refreshButtonFunctions()
+        return accepted
     }
 
     /// Lecteur Deezer choisi sur la montre : ouvre l'app (premier plan
@@ -356,6 +396,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             if bluetooth.pendingQrBind {
                 await bluetooth.completeQrBind()
             }
+            await syncModeToWatch()
             if weather.enabled {
                 if weather.isStale {
                     await weather.refresh(sendTo: bluetooth)
