@@ -57,16 +57,41 @@ xcodebuild -project ios/OpenAguja.xcodeproj -scheme OpenAguja \
         exit 1
     }
 
-APP_PATH=$(ls -dt "$HOME"/Library/Developer/Xcode/DerivedData/OpenAguja-*/Build/Products/Debug-iphoneos/OpenAguja.app 2>/dev/null | head -1)
-if [[ -z "${APP_PATH:-}" ]]; then
-    log "BUILD FAILED — .app introuvable"
+# 4. App réellement produite par CE projet : on demande son chemin et son
+#    identifiant à Xcode. Ne pas prendre le build le plus récent de
+#    DerivedData : un autre checkout y a son propre OpenAguja.app.
+SETTINGS=$(xcodebuild -project ios/OpenAguja.xcodeproj -scheme OpenAguja \
+    -destination "id=$DEVICE_UDID" -configuration Debug \
+    -showBuildSettings 2>/dev/null) || {
+        log "BUILD FAILED — réglages Xcode illisibles"
+        exit 1
+    }
+setting() { awk -F ' = ' -v k="$1" '{ n=$1; gsub(/ /, "", n) } n == k { print $2; exit }' <<<"$SETTINGS"; }
+APP_PATH="$(setting TARGET_BUILD_DIR)/$(setting WRAPPER_NAME)"
+EXPECTED_ID=$(setting PRODUCT_BUNDLE_IDENTIFIER)
+if [[ ! -d "$APP_PATH" || -z "$EXPECTED_ID" ]]; then
+    log "BUILD FAILED — .app introuvable ($APP_PATH)"
     exit 1
 fi
 
-# 4. Installation (idempotente : met à jour l'app existante).
+# 5. Garde-fous : bon identifiant, profil encore valide.
+BUILT_ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP_PATH/Info.plist")
+if [[ "$BUILT_ID" != "$EXPECTED_ID" ]]; then
+    log "INSTALL ANNULÉE — app $BUILT_ID au lieu de $EXPECTED_ID"
+    exit 1
+fi
+EXPIRES=$(security cms -D -i "$APP_PATH/embedded.mobileprovision" 2>/dev/null \
+    | plutil -extract ExpirationDate raw - 2>/dev/null) || EXPIRES=""
+# Dates ISO-8601 UTC : l'ordre alphabétique est l'ordre chronologique.
+if [[ -z "$EXPIRES" || "$EXPIRES" < "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" ]]; then
+    log "INSTALL ANNULÉE — profil de provisioning absent ou expiré (${EXPIRES:-illisible})"
+    exit 1
+fi
+
+# 6. Installation (idempotente : met à jour l'app existante).
 xcrun devicectl device install app --device "$DEVICE_UDID" "$APP_PATH" || {
-    log "INSTALL FAILED — iPhone déverrouillé et joignable requis"
+    log "INSTALL FAILED — cause dans l'erreur devicectl ci-dessus"
     exit 1
 }
 
-log "OK — $(basename "$(dirname "$APP_PATH")") installé"
+log "OK — $BUILT_ID installé, profil valide jusqu'au $EXPIRES"

@@ -37,6 +37,7 @@ swiftc -typecheck -swift-version 5 \
     ios/OpenAguja/ActivityStore.swift \
     ios/OpenAguja/WebhookBridge.swift \
     ios/OpenAguja/MacDaemonBridge.swift \
+    ios/OpenAguja/WristFeedback.swift \
     ios/OpenAguja/TelemetryUploader.swift \
     ios/OpenAguja/TelemetryHistory.swift \
     ios/OpenAguja/TelemetryService.swift \
@@ -61,6 +62,7 @@ swiftc -swift-version 5 \
     ios/OpenAguja/ActionRouter.swift \
     ios/OpenAguja/Profile.swift \
     ios/OpenAguja/MacDaemonBridge.swift \
+    ios/OpenAguja/WristFeedback.swift \
     ios/OpenAguja/LogStore.swift \
     ios/OpenAguja/Keychain.swift \
     "$PWD/scripts/swift-smoke/profile_main.swift" \

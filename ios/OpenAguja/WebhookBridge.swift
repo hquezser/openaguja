@@ -22,8 +22,8 @@ final class WebhookBridge: ObservableObject {
     @Published private(set) var lastTestStatus: Int?
 
     /// Appelé sur le main thread après chaque résultat d'envoi
-    /// (`true` = HTTP 2xx) — pilote le retour haptique « au poignet ».
-    var onSendResult: ((Bool) -> Void)?
+    /// (oui / non / inconnu) — pilote le retour haptique « au poignet ».
+    var onSendResult: ((WristAnswer) -> Void)?
 
     private let log: LogStore
 
@@ -85,7 +85,7 @@ final class WebhookBridge: ObservableObject {
             .replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
         guard !clean.isEmpty, let url = URL(string: clean) else {
             publish(String(localized: "Webhook HTTP not configured (settings)"))
-            publishResult(success: false, status: nil)
+            publishResult(status: nil)
             return
         }
         log.add(.http, "→ \(actionId)")
@@ -108,7 +108,9 @@ final class WebhookBridge: ObservableObject {
         #endif
         URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
             #if canImport(UIKit)
-                defer { UIApplication.shared.endBackgroundTask(backgroundTask) }
+                // Rendue sur le main thread, après le résultat : la
+                // vibration a le temps de prendre sa propre tâche de fond.
+                defer { DispatchQueue.main.async { UIApplication.shared.endBackgroundTask(backgroundTask) } }
             #endif
             self?.handle(data: data, response: response, error: error)
         }.resume()
@@ -155,13 +157,13 @@ final class WebhookBridge: ObservableObject {
     private func handle(data: Data?, response: URLResponse?, error: Error?) {
         if let error {
             publish(String(localized: "Network error: \(error.localizedDescription)"))
-            publishResult(success: false, status: 0)
+            publishResult(status: 0)
             return
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let body = data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
         let message = body?["message"] as? String
-        publishResult(success: (200...299).contains(status), status: status)
+        publishResult(status: status, body: body)
         if (200...299).contains(status) {
             publish(message ?? "OK")
         } else if status == 401 {
@@ -173,17 +175,18 @@ final class WebhookBridge: ObservableObject {
 
     /// Statut HTTP + notification du résultat (retour haptique), sur le
     /// main thread comme `publish`.
-    private func publishResult(success: Bool, status: Int?) {
+    private func publishResult(status: Int?, body: [String: Any]? = nil) {
+        let answer = WristAnswer(status: status, body: body)
         if Thread.isMainThread {
-            applyResult(success: success, status: status)
+            applyResult(answer, status: status)
         } else {
-            DispatchQueue.main.async { self.applyResult(success: success, status: status) }
+            DispatchQueue.main.async { self.applyResult(answer, status: status) }
         }
     }
 
-    private func applyResult(success: Bool, status: Int?) {
+    private func applyResult(_ answer: WristAnswer, status: Int?) {
         lastHTTPStatus = status
-        onSendResult?(success)
+        onSendResult?(answer)
     }
 
     private func publish(_ text: String) {

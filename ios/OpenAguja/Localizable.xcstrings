@@ -1819,16 +1819,6 @@
         }
       }
     },
-    "Double" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Double"
-          }
-        }
-      }
-    },
     "Duplicate mode id(s): %@" : {
       "localizations" : {
         "fr" : {
@@ -2837,16 +2827,6 @@
         }
       }
     },
-    "Long" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Long"
-          }
-        }
-      }
-    },
     "Long beep" : {
       "localizations" : {
         "fr" : {
@@ -3563,22 +3543,22 @@
         }
       }
     },
-    "On failure / offline" : {
+    "Failed: 2 short buzzes" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En cas d'échec / hors-ligne"
+            "value" : "Échec : 2 vibrations courtes"
           }
         }
       }
     },
-    "On success (HTTP 200)" : {
+    "Done: 1 short buzz" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En cas de succès (HTTP 200)"
+            "value" : "Réussi : 1 vibration courte"
           }
         }
       }
@@ -4461,16 +4441,6 @@
         }
       }
     },
-    "Short" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Court"
-          }
-        }
-      }
-    },
     "Short press" : {
       "localizations" : {
         "fr" : {
@@ -5211,16 +5181,6 @@
         }
       }
     },
-    "Unknown vibration pattern: “%@”" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Motif de vibration inconnu : « %@ »"
-          }
-        }
-      }
-    },
     "Unreachable: %@" : {
       "localizations" : {
         "fr" : {
@@ -5361,12 +5321,12 @@
         }
       }
     },
-    "Vibration pattern" : {
+    "No clear answer: 1 long buzz" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Motif de vibration"
+            "value" : "Réponse incertaine : 1 vibration longue"
           }
         }
       }
@@ -5727,6 +5687,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Montre ZeTime : %lld%%"
+          }
+        }
+      }
+    },
+    "Remote" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Télécommande"
+          }
+        }
+      }
+    },
+    "Remote button %lld" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bouton télécommande %lld"
+          }
+        }
+      }
+    },
+    "Only watches running the community “Remote” firmware patch send these buttons (zetime.artificialred.nl). Stock firmware never does." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seules les montres équipées du patch firmware communautaire « Remote » envoient ces boutons (zetime.artificialred.nl). Le firmware d’origine ne le fait jamais."
           }
         }
       }

@@ -77,6 +77,45 @@ struct ProfileSmoke {
         assert(!exported.contains("\"token\""), "export sans jeton")
         print("5. export sans \"token\"")
 
+        // 6. Réponse HTTP → réponse au poignet.
+        let answers: [(Int?, [String: Any]?, WristAnswer)] = [
+            (200, nil, .yes), (200, ["ok": true], .yes), (204, nil, .yes),
+            (200, ["ok": false], .no), (404, ["ok": false], .no),
+            (401, nil, .no), (500, nil, .no), (nil, nil, .no),
+            (0, nil, .unknown), (202, nil, .unknown), (504, nil, .unknown),
+            (200, ["ok": true, "result": "unknown"], .unknown),
+            (200, ["ok": true, "result": "no"], .no),
+            (200, ["ok": false, "result": "bogus"], .no),
+            (504, ["result": "yes"], .unknown),
+        ]
+        for (status, body, expected) in answers {
+            let got = WristAnswer(status: status, body: body)
+            precondition(got == expected, "\(String(describing: status)) \(body ?? [:]) → \(got)")
+        }
+
+        // 7. Moteur : toujours arrêté à la fin, y compris réponses
+        //    rapprochées et lien coupé pendant la vibration.
+        var ready = true
+        var motor: [Bool] = []
+        let buzzer = WristBuzzer(isReady: { ready }, setMotor: { motor.append($0) })
+        func wait(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+        buzzer.play(.yes)
+        buzzer.play(.unknown) // remplacée par la plus récente
+        buzzer.play(.no)
+        wait(3.2)
+        precondition(motor == [true, false, true, false, true, false], "séquence \(motor)")
+        motor = []
+        buzzer.play(.yes)
+        wait(0.1)
+        ready = false
+        wait(1.2)
+        precondition(motor == [true], "lien coupé \(motor)")
+        ready = true
+        buzzer.connectionReady()
+        buzzer.connectionReady()
+        precondition(motor == [true, false], "arrêt rejoué une fois \(motor)")
+        print("6-7. réponses au poignet OK")
+
         // Arguments supplémentaires : chemins de profils à valider
         // (ex. la config personnelle hors dépôt).
         for path in CommandLine.arguments.dropFirst() {

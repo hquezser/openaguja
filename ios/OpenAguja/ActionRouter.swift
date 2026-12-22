@@ -70,12 +70,17 @@ struct RouteMode: Codable, Identifiable, Hashable {
         /// Les actions musique ignorent la source choisie sur la montre
         /// et passent par MediaRemote (Deezer et autres lecteurs).
         var musicViaNowPlaying = false
+        /// L'écran musique de la montre sert de palette de commandes :
+        /// les actions musique suivent les cibles du mode et le lecteur
+        /// Deezer est ignoré (pas de MediaRemote, pas d'ouverture de
+        /// l'app sur l'iPhone). Prime sur `musicViaNowPlaying`.
+        var musicPalette = false
 
         /// Codable est entièrement manuel (clés de `buttons` texte,
         /// champs vides omis) — la synthèse ne fournit pas CodingKeys.
         enum CodingKeys: String, CodingKey {
             case onActivate, onActivateTimed, heartRateMinutes
-            case daemonCommands, daemonEndCommands, buttons, musicViaNowPlaying
+            case daemonCommands, daemonEndCommands, buttons, musicViaNowPlaying, musicPalette
         }
 
         init() {}
@@ -83,7 +88,7 @@ struct RouteMode: Codable, Identifiable, Hashable {
         init(onActivate: [String] = [], onActivateTimed: [TimedCommand] = [],
              heartRateMinutes: Int? = nil, daemonCommands: [String: String] = [:],
              daemonEndCommands: [String: String] = [:], buttons: [UInt8: UInt8] = [:],
-             musicViaNowPlaying: Bool = false) {
+             musicViaNowPlaying: Bool = false, musicPalette: Bool = false) {
             self.onActivate = onActivate
             self.onActivateTimed = onActivateTimed
             self.heartRateMinutes = heartRateMinutes
@@ -91,6 +96,7 @@ struct RouteMode: Codable, Identifiable, Hashable {
             self.daemonEndCommands = daemonEndCommands
             self.buttons = buttons
             self.musicViaNowPlaying = musicViaNowPlaying
+            self.musicPalette = musicPalette
         }
 
         /// Tous les champs sont optionnels à la lecture : un JSON de
@@ -120,6 +126,7 @@ struct RouteMode: Codable, Identifiable, Hashable {
                 buttons = [:]
             }
             musicViaNowPlaying = try container.decodeIfPresent(Bool.self, forKey: .musicViaNowPlaying) ?? false
+            musicPalette = try container.decodeIfPresent(Bool.self, forKey: .musicPalette) ?? false
         }
 
         /// N'écrit que les champs non vides : les profils restent lisibles.
@@ -135,6 +142,7 @@ struct RouteMode: Codable, Identifiable, Hashable {
                 try container.encode(json, forKey: .buttons)
             }
             if musicViaNowPlaying { try container.encode(true, forKey: .musicViaNowPlaying) }
+            if musicPalette { try container.encode(true, forKey: .musicPalette) }
         }
 
         /// Première plage horaire contenant `date` (heure locale) —
@@ -169,40 +177,6 @@ struct RouteMode: Codable, Identifiable, Hashable {
     static let crownShortCamera: UInt8 = 6
     static let crownLongFindPhone: UInt8 = 16
     static let crownShortMusic: UInt8 = 4
-}
-
-/// Motif du retour haptique « au poignet » après une action routée vers
-/// le webhook ou le daemon.
-enum HapticPattern: String, CaseIterable, Identifiable {
-    case short, double, long
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .short: return String(localized: "Short")
-        case .double: return String(localized: "Double")
-        case .long: return String(localized: "Long")
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .short: return "waveform.path"
-        case .double: return "waveform.path.ecg"
-        case .long: return "waveform"
-        }
-    }
-
-    /// Séquences (délai en s, actif) jouées via `findDevice` start/stop —
-    /// la montre vibre tant que `start` est vrai.
-    var buzzEvents: [(delay: TimeInterval, on: Bool)] {
-        switch self {
-        case .short: return [(0, true), (0.4, false)]
-        case .double: return [(0, true), (0.35, false), (0.6, true), (0.95, false)]
-        case .long: return [(0, true), (1.2, false)]
-        }
-    }
 }
 
 /// Où envoyer chaque action de la montre (boutons musique, molette,
@@ -264,7 +238,18 @@ final class ActionRouter: ObservableObject {
         .init(id: "call_rejected", label: String(localized: "Call rejected"), symbol: "phone.down.fill", targets: [.webhook, .macDaemon, .shortcut, .ignore]),
         .init(id: "sos", label: "SOS", symbol: "sos", targets: [.webhook, .ringPhone, .macDaemon, .shortcut, .ignore]),
         .init(id: "quick_reply", label: String(localized: "Quick reply"), symbol: "text.bubble.fill", targets: [.webhook, .macDaemon, .shortcut, .ignore]),
-    ]
+    ] + remoteActions
+
+    /// Boutons 1-6 de l'app « Remote » ajoutée par le patch firmware
+    /// communautaire `page4` (0xE8, zetime.artificialred.nl) — une montre
+    /// au firmware d'origine ne les émet jamais. Ids `remote_<n>` alignés
+    /// sur `watchActionId` côté Rust.
+    static let remoteActions: [WatchActionInfo] = (1...6).map { n in
+        .init(id: "remote_\(n)", label: String(localized: "Remote button \(n)"),
+              symbol: "\(n).circle.fill", targets: [.webhook, .macDaemon, .shortcut, .ignore])
+    }
+
+    static func isRemoteAction(_ id: String) -> Bool { id.hasPrefix("remote_") }
 
     @Published private(set) var targets: [String: Target]
     @Published private(set) var shortcuts: [String: String]
@@ -275,15 +260,13 @@ final class ActionRouter: ObservableObject {
     /// Appelé après chaque `apply(mode:)` — l'app exécute les hooks du
     /// mode (commandes daemon, intervalle cardio, remap des boutons).
     var onActivate: ((RouteMode) -> Void)?
-    /// Retour haptique « au poignet » après un résultat webhook.
+    /// Retour haptique « au poignet » (`WristAnswer`) : réussite, puis
+    /// échec ou réponse incertaine. Les motifs sont fixes.
     @Published var hapticOnSuccess: Bool {
         didSet { defaults.set(hapticOnSuccess, forKey: Self.hapticSuccessKey) }
     }
     @Published var hapticOnFailure: Bool {
         didSet { defaults.set(hapticOnFailure, forKey: Self.hapticFailureKey) }
-    }
-    @Published var hapticPattern: HapticPattern {
-        didSet { defaults.set(hapticPattern.rawValue, forKey: Self.hapticPatternKey) }
     }
 
     /// Clés UserDefaults — internes pour `Profile.swift` (export/apply).
@@ -293,7 +276,6 @@ final class ActionRouter: ObservableObject {
     static let modesKey = "router.modes"
     static let hapticSuccessKey = "router.hapticSuccess"
     static let hapticFailureKey = "router.hapticFailure"
-    static let hapticPatternKey = "router.hapticPattern"
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -304,7 +286,6 @@ final class ActionRouter: ObservableObject {
         modes = Self.loadModes(from: defaults)
         hapticOnSuccess = defaults.object(forKey: Self.hapticSuccessKey) as? Bool ?? true
         hapticOnFailure = defaults.object(forKey: Self.hapticFailureKey) as? Bool ?? true
-        hapticPattern = HapticPattern(rawValue: defaults.string(forKey: Self.hapticPatternKey) ?? "") ?? .short
         activeMode = modes.first { $0.id == defaults.string(forKey: Self.modeKey) }
         // Le mode actif doit refléter sa table : des cibles devenues
         // invalides (ancienne version) retomblent sur les défauts du mode.
@@ -322,7 +303,6 @@ final class ActionRouter: ObservableObject {
         if let activeMode { syncTargets(to: activeMode) }
         hapticOnSuccess = defaults.object(forKey: Self.hapticSuccessKey) as? Bool ?? true
         hapticOnFailure = defaults.object(forKey: Self.hapticFailureKey) as? Bool ?? true
-        hapticPattern = HapticPattern(rawValue: defaults.string(forKey: Self.hapticPatternKey) ?? "") ?? .short
     }
 
     private static func loadModes(from defaults: UserDefaults) -> [RouteMode] {
