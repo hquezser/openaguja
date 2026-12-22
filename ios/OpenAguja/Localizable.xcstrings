@@ -5721,22 +5721,32 @@
         }
       }
     },
-    "Send to phone (patched firmware)" : {
+    "Send to phone" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Envoyer au téléphone (firmware patché)"
+            "value" : "Envoyer au téléphone"
           }
         }
       }
     },
-    "Six-button page (patched firmware)" : {
+    "Six-button page" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Page à six boutons (firmware patché)"
+            "value" : "Page à six boutons"
+          }
+        }
+      }
+    },
+    "Patched firmware" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Firmware patché"
           }
         }
       }

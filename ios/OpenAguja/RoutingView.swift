@@ -19,8 +19,14 @@ enum WatchButtonTables {
         (11, String(localized: "SMS")), (12, String(localized: "Stopwatch")), (13, String(localized: "Missed calls")), (14, String(localized: "Activity")),
         (15, String(localized: "Sleep")), (16, String(localized: "Find phone")), (17, String(localized: "Do not disturb")),
         (18, String(localized: "Silent")), (19, String(localized: "Airplane")),
-        (ActionRouter.sendEventFunction, String(localized: "Send to phone (patched firmware)")),
-        (ActionRouter.openRemoteFunction, String(localized: "Six-button page (patched firmware)")),
+    ]
+
+    /// Fonctions ajoutées par les firmwares patchés, refusées par les autres.
+    /// Affichées en tête du menu : à la suite des vingt autres, il fallait
+    /// le faire défiler pour les voir.
+    static let patchedFunctions: [(id: UInt8, label: String)] = [
+        (ActionRouter.openRemoteFunction, String(localized: "Six-button page")),
+        (ActionRouter.sendEventFunction, String(localized: "Send to phone")),
     ]
 
     /// Refus de la fonction 20 ou 21 : la montre n'a pas le patch qu'il faut.
@@ -36,7 +42,7 @@ enum WatchButtonTables {
     }
 
     static func functionLabel(_ id: UInt8) -> String {
-        functions.first { $0.id == id }?.label ?? String(localized: "Function \(id)")
+        (functions + patchedFunctions).first { $0.id == id }?.label ?? String(localized: "Function \(id)")
     }
 }
 
@@ -247,7 +253,12 @@ struct RoutingView: View {
                 if !bluetooth.buttonFunctions.contains(where: { $0.button == button.id }) {
                     Text("—").tag(UInt8?.none)
                 }
-                ForEach(WatchButtonTables.functions, id: \.id) { Text(LocalizedStringKey($0.label)).tag(UInt8?.some($0.id)) }
+                Section("Patched firmware") {
+                    ForEach(WatchButtonTables.patchedFunctions, id: \.id) { Text(LocalizedStringKey($0.label)).tag(UInt8?.some($0.id)) }
+                }
+                Section {
+                    ForEach(WatchButtonTables.functions, id: \.id) { Text(LocalizedStringKey($0.label)).tag(UInt8?.some($0.id)) }
+                }
             }
             .pickerStyle(.menu).labelsHidden()
             .disabled(!bluetooth.isReady)
