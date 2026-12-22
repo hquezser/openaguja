@@ -36,11 +36,13 @@ app or the safe command set (`WatchCommand` / `Command`):
   without understanding the recovery path. See `docs/PROTOCOL.md` →
   DFU.
 - **Patched firmware** (community `page4` Remote app, see
-  `docs/PROTOCOL.md` → DFU): tested on two watches only. A patch that
+  `docs/PROTOCOL.md` → DFU): tested on two watches only. The
+  `rawbuttons` patch has only run in the emulator. A patch that
   fails to boot can only be recovered by opening the watch and using an
   SWD probe. Try it in the artificialred.nl emulator first. OpenAguja
   never builds, ships or flashes patched firmware; it may only *listen*
-  for the `0xE8` events such firmware emits.
+  for the `0xE8` events such firmware emits and set button function 20,
+  which stock firmware refuses.
 - `0xEE` memory peeks (bootloader dumps): an address in NAND or an
   unmapped range faults the watch. Stick to documented ranges.
 - Alarms `0x97` edit uses the field block as identity — a malformed

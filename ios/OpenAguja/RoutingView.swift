@@ -19,7 +19,16 @@ enum WatchButtonTables {
         (11, String(localized: "SMS")), (12, String(localized: "Stopwatch")), (13, String(localized: "Missed calls")), (14, String(localized: "Activity")),
         (15, String(localized: "Sleep")), (16, String(localized: "Find phone")), (17, String(localized: "Do not disturb")),
         (18, String(localized: "Silent")), (19, String(localized: "Airplane")),
+        (ActionRouter.sendEventFunction, String(localized: "Send to phone (patched firmware)")),
     ]
+
+    /// Refus de la fonction 20 : la montre a son firmware d'origine.
+    static func isMissingPatch(_ error: Error, function: UInt8) -> Bool {
+        guard function == ActionRouter.sendEventFunction, case WatchError.refused = error else { return false }
+        return true
+    }
+
+    static let missingPatchMessage = String(localized: "this watch does not have the patched firmware, the button keeps its previous function")
 
     static func buttonLabel(_ id: UInt8) -> String {
         buttons.first { $0.id == id }?.label ?? String(localized: "Button \(id)")
@@ -66,8 +75,8 @@ struct RoutingView: View {
 
     /// Actions « alertes » : trouver, caméra, appel rejeté, SOS, réponse.
     private static let alertIds: Set<String> = ["find_phone", "camera", "call_rejected", "sos", "quick_reply"]
-    /// Les boutons Remote n'existent qu'avec le firmware patché.
-    private static let remoteFooter: LocalizedStringKey = "Only watches running the community “Remote” firmware patch send these buttons (zetime.artificialred.nl). Stock firmware never does."
+    /// Gestes directs et boutons Remote : firmware patché seulement.
+    private static let remoteFooter: LocalizedStringKey = "Only watches with patched firmware send these. The first five need the “rawbuttons” patch: set a button to “Send to phone” under Physical; the double click is always on. Buttons 1–6 need the community “Remote” patch (zetime.artificialred.nl)."
     /// Actions « média » : transport et volume.
     private static let mediaIds: Set<String> = ["play", "pause", "previous", "next", "volume_up", "volume_down"]
 
@@ -75,7 +84,7 @@ struct RoutingView: View {
         ActionRouter.actions.filter {
             switch segment {
             case .alerts: return Self.alertIds.contains($0.id)
-            case .remote: return ActionRouter.isRemoteAction($0.id)
+            case .remote: return ActionRouter.patchedActionIds.contains($0.id)
             default: return Self.mediaIds.contains($0.id)
             }
         }
@@ -216,7 +225,7 @@ struct RoutingView: View {
     // MARK: - Physical buttons (0x2E)
 
     private var physicalCard: some View {
-        ZTSection(title: "Physical") {
+        ZTSection(title: "Physical", footer: error.map { "\($0)" }) {
             ZTList {
                 ForEach(Array(WatchButtonTables.buttons.enumerated()), id: \.element.id) { i, button in
                     if i > 0 { ZTRowDivider() }
@@ -315,7 +324,9 @@ struct RoutingView: View {
             error = nil
             success = label
         } catch {
-            self.error = "\(label): \(error.localizedDescription)"
+            let reason = WatchButtonTables.isMissingPatch(error, function: function)
+                ? WatchButtonTables.missingPatchMessage : error.localizedDescription
+            self.error = "\(label): \(reason)"
         }
     }
 }

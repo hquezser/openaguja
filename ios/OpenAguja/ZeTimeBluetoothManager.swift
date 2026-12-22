@@ -830,7 +830,7 @@ final class ZeTimeBluetoothManager: NSObject, ObservableObject {
             sendGenericAck(0xD2)
         case .sos:
             sendGenericAck(0xD9)
-        case .remoteButton:
+        case .remoteButton, .rawButton:
             // 0xE8 (firmware patché) : « no reply needed » d'après
             // artificialred.nl — pas d'ack générique.
             break

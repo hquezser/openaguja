@@ -24,7 +24,8 @@
 //! - `button`     ← watch-initiated action events on `0x8004` (music `0xD0`,
 //!   camera `0xD1`, find-phone `0xD2`, SOS `0xD9`, call reject `0xDC`,
 //!   quick reply `0xDD`, patched-firmware Remote buttons `0xE8` →
-//!   `remote_1`…`remote_6` + `remote_button`). The wire carries the *function* triggered, not
+//!   `remote_1`…`remote_6` + `remote_button`, or `button_top`,
+//!   `button_bottom`, `crown_click`, `crown_long`, `crown_double`). The wire carries the *function* triggered, not
 //!   the physical button: `button_id` is resolved through the 0x2E
 //!   button→function map when the caller supplies it and the match is
 //!   unique (`button_candidates` lists the ambiguity otherwise).
@@ -294,6 +295,12 @@ fn action_function(action: &WatchEvent) -> (&'static str, Option<u8>) {
         WatchEvent::QuickReply(_) => ("quick_reply", None),
         // Patched-firmware Remote page: not a 0x2E physical button.
         WatchEvent::RemoteButton(n) => (parse::remote_action_id(*n).unwrap_or("remote"), None),
+        // Direct gestures: function 20, except the always-on double click.
+        WatchEvent::RawButton(g) => (
+            g.action_id(),
+            g.button_id()
+                .map(|_| crate::protocol::BUTTON_FUNCTION_SEND_EVENT),
+        ),
         // MusicStateRequest handled separately; RealTimeHeartRate too.
         WatchEvent::MusicStateRequest(_) | WatchEvent::RealTimeHeartRate { .. } => ("", None),
     }
@@ -360,7 +367,11 @@ fn watch_event_events(
         WatchEvent::MusicStateRequest(_) => Vec::new(),
         other => {
             let (action, function) = action_function(&other);
-            let (button_id, candidates) = resolve_button(button_functions, function);
+            let (button_id, candidates) = match &other {
+                // The frame names the button: nothing to resolve.
+                WatchEvent::RawButton(g) => (g.button_id(), Vec::new()),
+                _ => resolve_button(button_functions, function),
+            };
             let mut payload = json!({
                 "action": action,
                 "opcode": format!("0x{cmd:02X}"),
@@ -518,6 +529,17 @@ mod tests {
         assert!(e.payload["function"].is_null());
         assert!(e.payload["button_id"].is_null());
         assert_eq!(e.payload["button_candidates"], json!([]));
+
+        // Raw gesture: the frame names the button, the map isn't needed.
+        let e = only_with(&[0x6F, 0xE8, 0x71, 0x01, 0x00, 0x14, 0x8F], &map);
+        assert_eq!(e.payload["action"], "crown_long");
+        assert_eq!(e.payload["button_id"], 4);
+        assert_eq!(e.payload["function"], 20);
+        assert_eq!(e.payload["button_candidates"], json!([]));
+        let e = only_with(&[0x6F, 0xE8, 0x71, 0x01, 0x00, 0x15, 0x8F], &map);
+        assert_eq!(e.payload["action"], "crown_double");
+        assert!(e.payload["button_id"].is_null());
+        assert!(e.payload["function"].is_null());
 
         // Music next → function 4 → unique button 3.
         let e = only_with(&[0x6F, 0xD0, 0x71, 0x01, 0x00, 0x03, 0x8F], &map);

@@ -280,6 +280,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     .setButtonFunction(button: button, function: function),
                     label: String(localized: "Mode \(mode.label): \(WatchButtonTables.buttonLabel(button))")
                 )
+            } catch where WatchButtonTables.isMissingPatch(error, function: function) {
+                // Refus définitif : le renvoyer à chaque reconnexion n'y
+                // changerait rien.
+                log.add(.error, "Remap mode \(mode.label), \(WatchButtonTables.buttonLabel(button)) : \(WatchButtonTables.missingPatchMessage)")
             } catch {
                 accepted = false
                 log.add(.error, "Remap mode \(mode.label) : \(error.localizedDescription)")

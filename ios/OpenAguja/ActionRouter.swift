@@ -65,6 +65,8 @@ struct RouteMode: Codable, Identifiable, Hashable {
         /// l'activation. Seules les fonctions 4 (musique), 6 (appareil
         /// photo) et 16 (trouver le téléphone) émettent des événements
         /// routables ; les autres agissent localement sur la montre.
+        /// La 20 (`sendEventFunction`) envoie l'appui sans ouvrir d'écran,
+        /// avec le firmware patché `rawbuttons` seulement.
         /// JSON : objet à clés texte, ex. `"buttons": {"3": 6, "4": 16}`.
         var buttons: [UInt8: UInt8] = [:]
         /// Les actions musique ignorent la source choisie sur la montre
@@ -238,7 +240,7 @@ final class ActionRouter: ObservableObject {
         .init(id: "call_rejected", label: String(localized: "Call rejected"), symbol: "phone.down.fill", targets: [.webhook, .macDaemon, .shortcut, .ignore]),
         .init(id: "sos", label: "SOS", symbol: "sos", targets: [.webhook, .ringPhone, .macDaemon, .shortcut, .ignore]),
         .init(id: "quick_reply", label: String(localized: "Quick reply"), symbol: "text.bubble.fill", targets: [.webhook, .macDaemon, .shortcut, .ignore]),
-    ] + remoteActions
+    ] + gestureActions + remoteActions
 
     /// Boutons 1-6 de l'app « Remote » ajoutée par le patch firmware
     /// communautaire `page4` (0xE8, zetime.artificialred.nl) — une montre
@@ -249,7 +251,23 @@ final class ActionRouter: ObservableObject {
               symbol: "\(n).circle.fill", targets: [.webhook, .macDaemon, .shortcut, .ignore])
     }
 
-    static func isRemoteAction(_ id: String) -> Bool { id.hasPrefix("remote_") }
+    /// Fonction 0x2E « envoyer l'appui au téléphone » : n'existe qu'avec le
+    /// patch firmware `rawbuttons`, une montre d'origine la refuse.
+    static let sendEventFunction: UInt8 = 20
+
+    /// Gestes envoyés directement par ce patch (0xE8, n = 0x11-0x15). Les
+    /// quatre premiers demandent la fonction 20 sur leur bouton ; le
+    /// double-clic est toujours actif. Ids alignés sur `watchActionId`.
+    static let gestureActions: [WatchActionInfo] = [
+        ("button_top", String(localized: "Top button"), "arrow.up.circle"),
+        ("button_bottom", String(localized: "Bottom button"), "arrow.down.circle"),
+        ("crown_click", String(localized: "Crown · short press"), "digitalcrown.press"),
+        ("crown_long", String(localized: "Crown · long press"), "digitalcrown.horizontal.press"),
+        ("crown_double", String(localized: "Crown · double click"), "digitalcrown.press.fill"),
+    ].map { .init(id: $0.0, label: $0.1, symbol: $0.2, targets: [.webhook, .macDaemon, .shortcut, .ignore]) }
+
+    /// Actions que seul un firmware patché peut envoyer.
+    static let patchedActionIds = Set((gestureActions + remoteActions).map(\.id))
 
     @Published private(set) var targets: [String: Target]
     @Published private(set) var shortcuts: [String: String]

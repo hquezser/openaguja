@@ -2094,6 +2094,97 @@ public func FfiConverterTypeAnalogMode_lower(_ value: AnalogMode) -> RustBuffer 
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * Physical gesture reported by the `rawbuttons` firmware patch.
+ */
+
+public enum ButtonGesture: Equatable, Hashable {
+    
+    case top
+    case bottom
+    case crownClick
+    case crownLong
+    case crownDouble
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ButtonGesture: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeButtonGesture: FfiConverterRustBuffer {
+    typealias SwiftType = ButtonGesture
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ButtonGesture {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .top
+        
+        case 2: return .bottom
+        
+        case 3: return .crownClick
+        
+        case 4: return .crownLong
+        
+        case 5: return .crownDouble
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ButtonGesture, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .top:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .bottom:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .crownClick:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .crownLong:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .crownDouble:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeButtonGesture_lift(_ buf: RustBuffer) throws -> ButtonGesture {
+    return try FfiConverterTypeButtonGesture.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeButtonGesture_lower(_ value: ButtonGesture) -> RustBuffer {
+    return FfiConverterTypeButtonGesture.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum CaloriesType: Equatable, Hashable {
     
@@ -3764,6 +3855,13 @@ public enum WatchAction: Equatable, Hashable {
     case remoteButton(button: UInt8
     )
     /**
+     * 0xE8, n = 0x11–0x15 — physical button or crown gesture sent directly
+     * by the `rawbuttons` firmware patch. Stock firmware never sends it; no
+     * ack expected.
+     */
+    case rawButton(gesture: ButtonGesture
+    )
+    /**
      * Quick reply to a notification (0xDD SMS / 0xE6 social selection,
      * 0xDE content follow-up). `text` is the best locally-resolved reply
      * string: 0xDE content, else the emoji face — the app resolves
@@ -3841,7 +3939,10 @@ public struct FfiConverterTypeWatchAction: FfiConverterRustBuffer {
         case 10: return .remoteButton(button: try FfiConverterUInt8.read(from: &buf)
         )
         
-        case 11: return .quickReply(opcode: try FfiConverterUInt8.read(from: &buf), text: try FfiConverterString.read(from: &buf), presetCrc: try FfiConverterOptionUInt16.read(from: &buf), face: try FfiConverterString.read(from: &buf), sender: try FfiConverterOptionString.read(from: &buf), notificationCrc: try FfiConverterOptionUInt16.read(from: &buf), isContent: try FfiConverterBool.read(from: &buf), raw: try FfiConverterData.read(from: &buf)
+        case 11: return .rawButton(gesture: try FfiConverterTypeButtonGesture.read(from: &buf)
+        )
+        
+        case 12: return .quickReply(opcode: try FfiConverterUInt8.read(from: &buf), text: try FfiConverterString.read(from: &buf), presetCrc: try FfiConverterOptionUInt16.read(from: &buf), face: try FfiConverterString.read(from: &buf), sender: try FfiConverterOptionString.read(from: &buf), notificationCrc: try FfiConverterOptionUInt16.read(from: &buf), isContent: try FfiConverterBool.read(from: &buf), raw: try FfiConverterData.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -3894,8 +3995,13 @@ public struct FfiConverterTypeWatchAction: FfiConverterRustBuffer {
             FfiConverterUInt8.write(button, into: &buf)
             
         
-        case let .quickReply(opcode,text,presetCrc,face,sender,notificationCrc,isContent,raw):
+        case let .rawButton(gesture):
             writeInt(&buf, Int32(11))
+            FfiConverterTypeButtonGesture.write(gesture, into: &buf)
+            
+        
+        case let .quickReply(opcode,text,presetCrc,face,sender,notificationCrc,isContent,raw):
+            writeInt(&buf, Int32(12))
             FfiConverterUInt8.write(opcode, into: &buf)
             FfiConverterString.write(text, into: &buf)
             FfiConverterOptionUInt16.write(presetCrc, into: &buf)

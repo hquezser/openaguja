@@ -5711,12 +5711,42 @@
         }
       }
     },
-    "Only watches running the community “Remote” firmware patch send these buttons (zetime.artificialred.nl). Stock firmware never does." : {
+    "Crown · double click" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Seules les montres équipées du patch firmware communautaire « Remote » envoient ces boutons (zetime.artificialred.nl). Le firmware d’origine ne le fait jamais."
+            "value" : "Couronne · double-clic"
+          }
+        }
+      }
+    },
+    "Send to phone (patched firmware)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer au téléphone (firmware patché)"
+          }
+        }
+      }
+    },
+    "this watch does not have the patched firmware, the button keeps its previous function" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cette montre n’a pas le firmware patché, le bouton garde sa fonction précédente"
+          }
+        }
+      }
+    },
+    "Only watches with patched firmware send these. The first five need the “rawbuttons” patch: set a button to “Send to phone” under Physical; the double click is always on. Buttons 1–6 need the community “Remote” patch (zetime.artificialred.nl)." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seules les montres au firmware patché les envoient. Les cinq premiers demandent le patch « rawbuttons » : réglez un bouton sur « Envoyer au téléphone » dans Physique ; le double-clic est toujours actif. Les boutons 1 à 6 demandent le patch communautaire « Remote » (zetime.artificialred.nl)."
           }
         }
       }

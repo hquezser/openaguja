@@ -43,7 +43,9 @@ See `macd/config.example.toml` (comments in French). Each `[commands]`
 key = command name = URL segment; names match the watch action ids
 (`play`, `pause`, `previous`, `next`, `volume_up`, `volume_down`,
 `find_phone`, `camera`, `call_rejected`, `sos`, `quick_reply`, and
-`remote_1`…`remote_6` for the patched-firmware Remote app) but you
+`remote_1`…`remote_6` for the patched-firmware Remote app, or
+`button_top`, `button_bottom`, `crown_click`, `crown_long`,
+`crown_double` for patched-firmware direct gestures) but you
 can map any action id to any command name in the app's routing modes.
 
 Forms accepted per command:

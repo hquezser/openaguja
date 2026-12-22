@@ -722,6 +722,10 @@ pub enum WatchEvent {
     /// left, clockwise, per artificialred.nl) — not yet confirmed on a
     /// real patched watch. Success/failure feedback is phone-side (0xFA).
     RemoteButton(u8),
+    /// 0xE8, n = 0x11–0x15 — a physical button or crown gesture sent
+    /// directly, without opening a screen (`rawbuttons` firmware patch,
+    /// emulator-tested only). Never sent by stock firmware; no ack expected.
+    RawButton(ButtonGesture),
     /// 0xE2 — real-time heart-rate push `[bpm:1]` (live-observed).
     RealTimeHeartRate {
         bpm: u8,
@@ -820,6 +824,64 @@ pub fn remote_action_id(button: u8) -> Option<&'static str> {
     IDS.get(usize::from(button).checked_sub(1)?).copied()
 }
 
+/// Physical gesture reported by the `rawbuttons` firmware patch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ButtonGesture {
+    Top,
+    Bottom,
+    CrownClick,
+    CrownLong,
+    CrownDouble,
+}
+
+impl ButtonGesture {
+    pub const ALL: [Self; 5] = [
+        Self::Top,
+        Self::Bottom,
+        Self::CrownClick,
+        Self::CrownLong,
+        Self::CrownDouble,
+    ];
+
+    /// Wire value `n` of the 0xE8 frame.
+    pub fn code(self) -> u8 {
+        match self {
+            Self::Top => 0x11,
+            Self::Bottom => 0x12,
+            Self::CrownClick => 0x13,
+            Self::CrownLong => 0x14,
+            Self::CrownDouble => 0x15,
+        }
+    }
+
+    pub fn from_code(n: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|g| g.code() == n)
+    }
+
+    /// Stable routing id, shared by telemetry, the FFI and the iOS router.
+    pub fn action_id(self) -> &'static str {
+        match self {
+            Self::Top => "button_top",
+            Self::Bottom => "button_bottom",
+            Self::CrownClick => "crown_click",
+            Self::CrownLong => "crown_long",
+            Self::CrownDouble => "crown_double",
+        }
+    }
+
+    /// 0x2E button id. A double click has none of its own: it is always on
+    /// and not configurable.
+    pub fn button_id(self) -> Option<u8> {
+        match self {
+            Self::Top => Some(1),
+            Self::Bottom => Some(2),
+            Self::CrownClick => Some(3),
+            Self::CrownLong => Some(4),
+            Self::CrownDouble => None,
+        }
+    }
+}
+
 /// Decode a watch→phone event frame. Returns `None` for frames that aren't
 /// events. Events 0xD1/0xD2/0xD9/0xDD/0xDE/0xE6 expect a generic ack
 /// (return-code echo) written to the reply characteristic (0x8003) by the
@@ -854,6 +916,7 @@ pub fn parse_watch_event(frame: &[u8]) -> Option<WatchEvent> {
         }
         (CMD_REMOTE_BUTTON, CMD_SEND) => match payload.as_slice() {
             [n] if (1..=REMOTE_BUTTON_COUNT).contains(n) => Some(WatchEvent::RemoteButton(*n)),
+            [n] => ButtonGesture::from_code(*n).map(WatchEvent::RawButton),
             _ => None,
         },
         (CMD_REAL_TIME_HEART_RATE, CMD_SEND) => payload
@@ -1124,6 +1187,19 @@ mod tests {
             parse_watch_event(&[0x6F, 0xDC, 0x71, 0x01, 0x00, 0x01, 0x8F]),
             Some(WatchEvent::CallRejected)
         );
+        // 0xE8 raw gestures (rawbuttons patch) — 0x11..=0x15 only
+        for g in ButtonGesture::ALL {
+            assert_eq!(
+                parse_watch_event(&[0x6F, 0xE8, 0x71, 0x01, 0x00, g.code(), 0x8F]),
+                Some(WatchEvent::RawButton(g))
+            );
+        }
+        for n in [0x10, 0x16] {
+            assert_eq!(
+                parse_watch_event(&[0x6F, 0xE8, 0x71, 0x01, 0x00, n, 0x8F]),
+                None
+            );
+        }
         // 0xE8 remote button (patched firmware) — 1..=6 only
         for n in 1..=6u8 {
             assert_eq!(

@@ -184,6 +184,9 @@ The authoritative per-command encoders live in
   status 0 live (2026-10-29, again 2026-10-30 after reset).
 - GET `6F 2E 70 01 00 00 8F` → same `[0x02][button][function]` records.
   Live-read on one unit: UP→1, BOTTOM→6, OTS_SHORT→4, OTS_LONG→6.
+- Function 20 (`0x14`) = "send the press to the phone", **`rawbuttons`
+  firmware patch only** (see `0xE8` below). Stock 2.0.55 refuses it with
+  status 1 and keeps the previous function (emulator, 2026-12-22).
 - Swipe gestures are **not** configurable — `0x2E` covers buttons only.
 
 ## Notifications & watch→phone events (0x8004)
@@ -220,6 +223,21 @@ the app logs raw bytes.
   it, and routes it as the actions `remote_1`…`remote_6`; webhook/daemon
   results drive the usual haptic feedback. Real-world check:
   [validation/remote-app-0xE8.md](validation/remote-app-0xE8.md).
+- `0xE8` with n = 0x11–0x15 (**`rawbuttons` patch only, tested in the
+  emulator, never on a watch**): a physical gesture sent directly,
+  without opening a screen. No ack.
+
+  | n | Gesture | Action id |
+  |---|---|---|
+  | `0x11` | top button | `button_top` |
+  | `0x12` | bottom button | `button_bottom` |
+  | `0x13` | crown short press | `crown_click` |
+  | `0x14` | crown long press | `crown_long` |
+  | `0x15` | crown double click | `crown_double` |
+
+  The first four need function 20 on their button. The double click is
+  always on, also with the display off. Without a phone the press is
+  dropped, never sent later.
 
 - `0xD0` music state query payload = `[source:1]` — the player picked
   on the watch's music screen: 0 = default slot, 1 = Deezer, 2 = Spotify

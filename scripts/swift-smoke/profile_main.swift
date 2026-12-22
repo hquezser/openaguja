@@ -72,6 +72,12 @@ struct ProfileSmoke {
             print("4. cible inconnue refusée : \(error)")
         }
 
+        // 4 bis. Gestes directs routables, et fonction 20 dans un mode.
+        let gestures = #"{"version":1,"modes":[{"id":"g","label":"G","symbol":"star","targets":{"button_top":"macDaemon","button_bottom":"webhook","crown_click":"ignore","crown_long":"webhook","crown_double":"webhook"},"bindings":{"buttons":{"4":20}}}]}"#.data(using: .utf8)!
+        let gestureMode = try AppProfile.decode(gestures).modes?.first
+        precondition(gestureMode?.bindings.buttons == [4: ActionRouter.sendEventFunction], "fonction 20")
+        precondition(gestureMode?.targets.count == 5, "cinq gestes")
+
         // 5. L'export ne contient jamais de jeton.
         let exported = String(decoding: try AppProfile.export().jsonData(), as: UTF8.self)
         assert(!exported.contains("\"token\""), "export sans jeton")
