@@ -188,8 +188,9 @@ The authoritative per-command encoders live in
   firmware patch only** (see `0xE8` below). Stock 2.0.55 refuses it with
   status 1 and keeps the previous function (emulator, 2026-12-22).
 - Function 21 (`0x15`) = "open the six-button page" straight from the
-  watch face, only with a build that merges `rawbuttons` and `page4`.
-  Stock 2.0.55 and `rawbuttons` alone refuse it (emulator, 2026-12-22).
+  watch face, only with a build that merges `rawbuttons` and `page4`
+  (confirmed on a real watch with the upper button, 2026-12-22). Stock
+  2.0.55 and `rawbuttons` alone refuse it (emulator, 2026-12-22).
 - Swipe gestures are **not** configurable — `0x2E` covers buttons only.
 
 ## Notifications & watch→phone events (0x8004)
