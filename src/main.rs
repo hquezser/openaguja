@@ -1252,6 +1252,17 @@ async fn main() -> Result<()> {
         update_type,
     } = &plan
     {
+        if cli.mock {
+            return MockTransport::new(80)
+                .dfu_transfer(
+                    None,
+                    content,
+                    *ota_address,
+                    watchface::crc16(content),
+                    *update_type,
+                )
+                .await;
+        }
         return dfu::upload(
             None,
             content,

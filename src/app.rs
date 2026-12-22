@@ -934,7 +934,7 @@ pub fn ota_update_type(file_name: &str) -> u8 {
 pub fn check_apollo_content(content: &[u8]) -> Result<()> {
     const HEADER: usize = 0x3C;
     const LINK: u32 = 0x0001_2000;
-    const MAX_END: usize = 0x9_4000; // settings pages start here
+    const MAX_END: usize = 0x9_2000; // the watch stores its settings from here
     let word = |at: usize| {
         content
             .get(at..at + 4)
