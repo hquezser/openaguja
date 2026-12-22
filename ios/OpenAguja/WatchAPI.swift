@@ -81,53 +81,69 @@ extension ZeTimeBluetoothManager {
         var steps: [StepRecord] = []
         var sleep: [SleepRecord] = []
         var heartRate: [HeartRateRecord] = []
-        /// Faux si une collecte s'est arrêtée avant le dernier
-        /// enregistrement annoncé : ne rien effacer sur la montre alors.
-        var complete = true
+
+        /// Distinct records received from a store. A lost frame leaves a
+        /// hole in the indexes, which the last index alone does not show.
+        func received(_ store: WatchStore) -> Int {
+            switch store {
+            case .steps: return Set(steps.map(\.index)).count
+            case .sleep: return Set(sleep.map(\.index)).count
+            case .heartRate: return Set(heartRate.map(\.index)).count
+            }
+        }
     }
 
-    /// Récupère tous les enregistrements stockés sur la montre (pas,
-    /// sommeil, cardio). Un enregistrement porte son index : la collecte
-    /// s'arrête quand l'index atteint le nombre annoncé (comme le CLI/GB).
+    /// Records waiting in each store of the watch (0x52).
     @MainActor
-    func fetchActivity() async throws -> ActivityDump {
+    func recordCounts() async throws -> [WatchStore: Int] {
         let available = try parseAvailableData(payload: await request(.getAvailableData, label: String(localized: "Available data")))
-        log.add(.info, "Available: \(available.steps) steps, \(available.sleep) sleep, \(available.heartRate) HR")
+        return [.steps: Int(available.steps), .sleep: Int(available.sleep), .heartRate: Int(available.heartRate)]
+    }
+
+    /// Reads one store. Each record carries its index: the collection ends
+    /// once it reaches the announced count (like the CLI and Gadgetbridge).
+    @MainActor
+    func fetch(_ store: WatchStore, count: Int) async throws -> ActivityDump {
         var dump = ActivityDump()
-        if available.steps > 0 {
-            let frames = try await collect(.getStepData, label: String(localized: "Steps")) { p in
-                ((try? parseStepRecord(payload: p))?.index ?? .max) >= available.steps
-            }
-            dump.steps = frames.payloads.compactMap { try? parseStepRecord(payload: $0) }
-            dump.complete = dump.complete && frames.complete
-        }
-        if available.sleep > 0 {
-            let frames = try await collect(.getSleepData, label: String(localized: "Sleep")) { p in
-                ((try? parseSleepRecord(payload: p))?.index ?? .max) >= available.sleep
-            }
-            dump.sleep = frames.payloads.compactMap { try? parseSleepRecord(payload: $0) }
-            dump.complete = dump.complete && frames.complete
-        }
-        if available.heartRate > 0 {
-            let frames = try await collect(.getHeartRateData, label: String(localized: "Cardio")) { p in
-                ((try? parseHeartRateRecords(payload: p))?.last?.index ?? .max) >= available.heartRate
-            }
-            dump.heartRate = frames.payloads.flatMap { (try? parseHeartRateRecords(payload: $0)) ?? [] }
-            dump.complete = dump.complete && frames.complete
+        guard count > 0 else { return dump }
+        switch store {
+        case .steps:
+            dump.steps = try await collect(.getStepData, label: store.label) { p in
+                Int((try? parseStepRecord(payload: p))?.index ?? 0) >= count
+            }.payloads.compactMap { try? parseStepRecord(payload: $0) }
+        case .sleep:
+            dump.sleep = try await collect(.getSleepData, label: store.label) { p in
+                Int((try? parseSleepRecord(payload: p))?.index ?? 0) >= count
+            }.payloads.compactMap { try? parseSleepRecord(payload: $0) }
+        case .heartRate:
+            dump.heartRate = try await collect(.getHeartRateData, label: store.label) { p in
+                Int((try? parseHeartRateRecords(payload: p))?.last?.index ?? 0) >= count
+            }.payloads.flatMap { (try? parseHeartRateRecords(payload: $0)) ?? [] }
         }
         return dump
+    }
+
+    /// Erases one store. The day's totals on the watch's own screens are
+    /// kept elsewhere and do not change.
+    @MainActor
+    func clear(_ store: WatchStore) async throws {
+        switch store {
+        case .steps: try await perform(.deleteStepData, label: String(localized: "Clear steps"))
+        case .sleep: try await perform(.deleteSleepData, label: String(localized: "Clear sleep"))
+        case .heartRate: try await perform(.deleteHeartRateData, label: String(localized: "Clear HR"))
+        }
+    }
+
+    @MainActor
+    func batteryLevel() async -> Int? {
+        (try? await request(.getBattery, label: String(localized: "Battery")))?.first.map(Int.init)
     }
 
     /// Cardio seul : saute les centaines de records de pas/sommeil —
     /// ~10 records au lieu de ~300 pour la FCR et les sessions.
     @MainActor
     func fetchHeartRate() async throws -> [HeartRateRecord] {
-        let available = try parseAvailableData(payload: await request(.getAvailableData, label: String(localized: "Available data")))
-        guard available.heartRate > 0 else { return [] }
-        let frames = try await collect(.getHeartRateData, label: String(localized: "Cardio")) { p in
-            ((try? parseHeartRateRecords(payload: p))?.last?.index ?? .max) >= available.heartRate
-        }
-        return frames.payloads.flatMap { (try? parseHeartRateRecords(payload: $0)) ?? [] }
+        try await fetch(.heartRate, count: recordCounts()[.heartRate] ?? 0).heartRate
     }
 
     /// Réponses rapides stockées sur la montre : métadonnées 0xDA puis

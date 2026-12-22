@@ -73,9 +73,9 @@ Every command below is a real action on real hardware.
 | `0x36` | Does not exist in A2.0.55 dispatch table |
 | `0x50` | Daily goals (5× `[u16le value][flag]`) |
 | `0x52` | Data availability (steps/sleep/HR record counts) |
-| `0x53`/`0x54` | Step data get/delete |
-| `0x55`/`0x56` | Sleep data get/delete + sleep records |
-| `0x57`–`0x5B` | Heart-rate / blood-pressure data family |
+| `0x53`/`0x54` | Step data clear/get (see *Activity stores*) |
+| `0x55`/`0x56` | Sleep data clear/get |
+| `0x57`–`0x5B` | Heart-rate / blood-pressure data family (`0x5A` clears the heart-rate store) |
 | `0x5C` | Auto heart-rate interval |
 | `0x58` | Auto-sleep window `[enterH][enterM][exitH][exitM][days]` |
 | `0x61` | Heart-rate record collection |
@@ -172,8 +172,34 @@ The authoritative per-command encoders live in
   pairing/bind still required.
 - `0x91` GET → single status byte; `0xEE` GET `[00]` → empty reply
   (keyed read); `0xF8` GET → 7-byte datetime.
-- `0x56` GET streams 8-byte internal records from flash `0xA8000`
-  (accounting records, not an app table).
+
+## Activity stores (0x52-0x56, 0x5A, 0x61)
+
+The watch keeps its records in three flash stores of fixed size. Read from
+the A2.0.55 code and run in the emulator. The step and heart-rate stores were
+also seen full on a real watch.
+
+| Store | Holds | Flash | Read (GET) | Clear (SET) |
+|---|---|---|---|---|
+| Steps | 409 records | `0xA6000` | `0x54` | `0x53` |
+| Sleep | 1024 records | `0xA8000` | `0x56` | `0x55` |
+| Heart rate | 1024 records | `0xAA000` | `0x61` | `0x5A` |
+
+- **A full store silently drops every new record** until it is cleared. With
+  a heart-rate interval of 5 minutes, that store fills in less than four
+  days. The totals on the watch's own screens are kept elsewhere: they go on
+  counting, and clearing does not change them.
+- Counts: `0x52` GET → `[steps:u16le][sleep:u16le][heart rate:u16le]`.
+- A read sends one notification per record (heart rate: one or two), always
+  from the first record, each with its index from 1 to the count. It cannot
+  be resumed. A real watch needs about half a second per notification, so a
+  full store takes minutes.
+- **Send nothing else during a read.** In the emulator, another request in
+  the middle of the stream breaks the link.
+- Clear = `6F <opcode> 71 01 00 00 8F`, acked by `0x01`. It empties the whole
+  store, records added since the read included. The iOS app therefore clears
+  only once every index has arrived and is saved, and `0x52` still gives the
+  same count. Clearing has only been run in the emulator so far.
 
 ## Physical buttons (0x2E)
 

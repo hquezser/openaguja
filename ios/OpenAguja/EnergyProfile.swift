@@ -48,7 +48,8 @@ enum EnergyProfile: String, CaseIterable, Identifiable {
     }
 
     /// Âge max de la dernière synchro d'activité pour qu'elle reparte
-    /// automatiquement à la connexion (utilisé par `AppDelegate`).
+    /// automatiquement, à la connexion ou à l'ouverture de l'app
+    /// (utilisé par `AppDelegate`).
     var autoSyncAge: TimeInterval {
         switch self {
         case .economy: return 6 * 3600
@@ -60,7 +61,7 @@ enum EnergyProfile: String, CaseIterable, Identifiable {
     /// Description affichée sous le sélecteur.
     var detail: String {
         let sync = autoSyncAge >= 3600 ? "\(Int(autoSyncAge / 3600)) h" : "\(Int(autoSyncAge / 60)) min"
-        return String(localized: "HR every \(heartRateMinutes) min · auto-sync on connect if older than \(sync)")
+        return String(localized: "HR every \(heartRateMinutes) min · auto-sync if older than \(sync)")
     }
 
     /// Profil persisté (défaut : équilibré).

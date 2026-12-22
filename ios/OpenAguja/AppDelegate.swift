@@ -58,10 +58,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private var volumeWork: DispatchWorkItem?
     private var volumeSteps = 0
 
-    /// Synchro d'activité automatique à la connexion si la dernière est
-    /// plus vieille que la cadence du profil énergétique courant.
-    private static var activityAutoSyncAge: TimeInterval {
-        EnergyProfile.current.autoSyncAge
+    /// Activity sync when the last one is older than the pace of the energy
+    /// profile. On connection, and when the app opens: the watch can stay
+    /// connected for days, and four are enough to fill its memory.
+    @MainActor
+    private func syncActivityIfStale() async {
+        guard bluetooth.isReady,
+              Date().timeIntervalSince(activity.lastSync ?? .distantPast) > EnergyProfile.current.autoSyncAge
+        else { return }
+        await activity.sync(from: bluetooth)
     }
 
     func application(
@@ -105,6 +110,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         router.onActiveModeEdited = { [weak self] in
             Task { @MainActor in await self?.syncModeToWatch() }
         }
+        // A mode change waits for the stream under way, not the whole sync.
+        activity.beforeStream = { [weak self] in await self?.modePush?.value }
         bluetooth.onReady = { [weak self] in
             // Reconnexion : la file d'attente repart (critère « renvoi à la
             // reconnexion ») puis les synchros métier.
@@ -119,7 +126,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             forName: UIApplication.willEnterForegroundNotification,
             object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.telemetry.flush() }
+            Task { @MainActor in
+                self?.telemetry.flush()
+                await self?.syncActivityIfStale()
+            }
         }
         NotificationCenter.default.addObserver(
             forName: UIApplication.didEnterBackgroundNotification,
@@ -224,7 +234,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         Task { @MainActor in await syncModeToWatch() }
     }
 
-    private var syncingMode = false
+    private var modePush: Task<Void, Never>?
     private var syncModeAgain = false
 
     /// Aligne la montre sur le mode actif : boutons et cardio. Appelé à
@@ -233,22 +243,29 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// seul passage à la fois ; un changement en cours de route relance.
     @MainActor
     private func syncModeToWatch() async {
-        guard !syncingMode else { syncModeAgain = true; return }
-        syncingMode = true
-        defer { syncingMode = false }
-        repeat {
-            syncModeAgain = false
-            guard bluetooth.isReady else { return }
-            let pending = router.modePendingOnWatch
-            var accepted = true
-            if let pending { accepted = await pushModeButtons(pending) }
-            guard !syncModeAgain else { continue }
-            if await !syncHeartRate(pending: pending != nil) { accepted = false }
-            if let pending, accepted, router.activeMode?.id == pending.id {
-                router.markPushedToWatch(pending)
-                await remindButtons(of: pending)
-            }
-        } while syncModeAgain
+        guard modePush == nil else { syncModeAgain = true; return }
+        let push = Task { @MainActor in
+            repeat { await pushMode() } while syncModeAgain
+            // Right after the last check, so that no change slips in between.
+            modePush = nil
+        }
+        modePush = push
+        await push.value
+    }
+
+    @MainActor
+    private func pushMode() async {
+        syncModeAgain = false
+        guard bluetooth.isReady else { return }
+        let pending = router.modePendingOnWatch
+        var accepted = true
+        if let pending { accepted = await pushModeButtons(pending) }
+        guard !syncModeAgain else { return }
+        if await !syncHeartRate(pending: pending != nil) { accepted = false }
+        if let pending, accepted, router.activeMode?.id == pending.id {
+            router.markPushedToWatch(pending)
+            await remindButtons(of: pending)
+        }
     }
 
     /// Tells the wearer what the buttons do now, once the watch has them.
@@ -431,9 +448,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     await weather.resend(to: bluetooth)
                 }
             }
-            if Date().timeIntervalSince(activity.lastSync ?? .distantPast) > Self.activityAutoSyncAge {
-                await activity.sync(from: bluetooth)
-            }
+            await syncActivityIfStale()
             // Sortie d'une éventuelle session cardio restée active (BLE
             // coupé en cours de séance), complétion d'une FCR interrompue
             // par une suspension, puis FCR matinale si dormi récemment.

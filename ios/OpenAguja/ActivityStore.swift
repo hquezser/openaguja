@@ -4,6 +4,36 @@ import Foundation
     import OpenAgujaCore
 #endif
 
+/// The three record stores of the watch. Once one is full the watch drops
+/// every new record without a word, until the store is cleared.
+enum WatchStore: String, Codable, CaseIterable {
+    case steps, sleep, heartRate
+
+    /// Size in firmware 2.0.55 (docs/PROTOCOL.md).
+    var capacity: Int { self == .steps ? 409 : 1024 }
+
+    var label: String {
+        switch self {
+        case .steps: return String(localized: "Steps")
+        case .sleep: return String(localized: "Sleep")
+        case .heartRate: return String(localized: "Cardio")
+        }
+    }
+}
+
+/// What a sync needs from the watch: the Bluetooth manager, or an imitation
+/// in the tests.
+@MainActor
+protocol ActivitySource {
+    var isReady: Bool { get }
+    func recordCounts() async throws -> [WatchStore: Int]
+    func fetch(_ store: WatchStore, count: Int) async throws -> ZeTimeBluetoothManager.ActivityDump
+    func clear(_ store: WatchStore) async throws
+    func batteryLevel() async -> Int?
+}
+
+extension ZeTimeBluetoothManager: ActivitySource {}
+
 /// Historique d'activité récupéré de la montre (pas, sommeil, cardio),
 /// dédoublonné par horodatage et persisté dans Application Support.
 final class ActivityStore: ObservableObject {
@@ -47,6 +77,7 @@ final class ActivityStore: ObservableObject {
         var restingHeartRate: HeartRateSample?
         var battery: [BatterySample] = []
         var lastSync: Date?
+        var fullStores: Set<WatchStore>?
     }
 
     @Published private(set) var steps: [StepSample] = []
@@ -59,29 +90,55 @@ final class ActivityStore: ObservableObject {
     @Published private(set) var lastSync: Date?
     @Published private(set) var syncing = false
     @Published var lastError: String?
+    /// Stores left full by the last sync: the watch no longer records there.
+    @Published private(set) var fullStores: Set<WatchStore> = []
     /// Efface les données de la montre après une synchro réussie (option
-    /// Gadgetbridge « ne pas garder les données sur la montre »).
+    /// Gadgetbridge « ne pas garder les données sur la montre »). On unless
+    /// turned off: a watch that is never cleared ends up full.
     @Published var deleteAfterSync: Bool {
-        didSet { UserDefaults.standard.set(deleteAfterSync, forKey: "activity.deleteAfterSync") }
+        didSet { defaults.set(deleteAfterSync, forKey: Self.deleteKey) }
     }
 
+    /// Awaited right before each stream of records. Nothing may be sent to the
+    /// watch during one, so this is where a mode change gets through.
+    var beforeStream: (@MainActor () async -> Void)?
+
+    private static let deleteKey = "activity.deleteAfterSync"
     private let fileURL: URL?
     private let log: LogStore
+    private let defaults: UserDefaults
+    /// False while the archive exists but cannot be read (iPhone not unlocked
+    /// since it restarted): saving would then replace the whole history.
+    private var loaded = false
 
-    init(log: LogStore, fileURL: URL? = ActivityStore.defaultFileURL()) {
+    init(log: LogStore, fileURL: URL? = ActivityStore.defaultFileURL(), defaults: UserDefaults = .standard) {
         self.log = log
         self.fileURL = fileURL
-        deleteAfterSync = UserDefaults.standard.bool(forKey: "activity.deleteAfterSync")
-        if let fileURL, let data = try? Data(contentsOf: fileURL),
-           let archive = try? JSONDecoder().decode(Archive.self, from: data)
-        {
-            steps = archive.steps
-            sleep = archive.sleep
-            heartRate = archive.heartRate
-            restingHeartRate = archive.restingHeartRate
-            batteryHistory = archive.battery
-            lastSync = archive.lastSync
+        self.defaults = defaults
+        deleteAfterSync = defaults.object(forKey: Self.deleteKey) as? Bool ?? true
+        loaded = load()
+    }
+
+    /// Adds the archive to what is in memory. False if it is there but cannot
+    /// be read yet. A damaged one is set aside, never overwritten: the watch
+    /// no longer holds what it contains.
+    private func load() -> Bool {
+        guard let fileURL, FileManager.default.fileExists(atPath: fileURL.path) else { return true }
+        guard let data = try? Data(contentsOf: fileURL) else { return false }
+        guard let archive = try? JSONDecoder().decode(Archive.self, from: data) else {
+            let aside = fileURL.deletingPathExtension()
+                .appendingPathExtension("damaged-\(Int(Date().timeIntervalSince1970)).json")
+            log.add(.error, "Activity history unreadable, set aside as \(aside.lastPathComponent)")
+            return (try? FileManager.default.moveItem(at: fileURL, to: aside)) != nil
         }
+        steps = Self.merged(archive.steps, steps, key: \.date)
+        sleep = Self.merged(archive.sleep, sleep, key: \.date)
+        heartRate = Self.merged(archive.heartRate, heartRate, key: \.date)
+        restingHeartRate = restingHeartRate ?? archive.restingHeartRate
+        batteryHistory = archive.battery + batteryHistory
+        lastSync = lastSync ?? archive.lastSync
+        fullStores = archive.fullStores ?? []
+        return true
     }
 
     static func defaultFileURL() -> URL? {
@@ -92,35 +149,56 @@ final class ActivityStore: ObservableObject {
     }
 
     @MainActor
-    func sync(from watch: ZeTimeBluetoothManager) async {
+    func sync(from watch: ActivitySource) async {
         guard watch.isReady else {
             lastError = WatchError.notConnected.localizedDescription
             return
         }
+        // Two syncs at once would read everything twice.
+        guard !syncing else { return }
         syncing = true
         defer { syncing = false }
         do {
-            let dump = try await watch.fetchActivity()
-            merge(dump)
+            for store in WatchStore.allCases { try await sync(store, from: watch) }
             lastSync = Date()
             save()
             lastError = nil
-            log.add(.info, "Activity: \(dump.steps.count) steps, \(dump.sleep.count) sleep, \(dump.heartRate.count) HR")
-            if deleteAfterSync, !dump.complete {
-                log.add(.error, "Incomplete sync: data left on the watch")
-            }
-            if deleteAfterSync, dump.complete {
-                if !dump.steps.isEmpty { try await watch.perform(.deleteStepData, label: String(localized: "Clear steps")) }
-                if !dump.sleep.isEmpty { try await watch.perform(.deleteSleepData, label: String(localized: "Clear sleep")) }
-                if !dump.heartRate.isEmpty { try await watch.perform(.deleteHeartRateData, label: String(localized: "Clear HR")) }
-            }
-            if let data = try? await watch.request(.getBattery, label: String(localized: "Battery")), let level = data.first {
-                recordBattery(Int(level))
-            }
+            if let level = await watch.batteryLevel() { recordBattery(level) }
         } catch {
+            save()
             lastError = error.localizedDescription
             log.add(.error, "Activity sync: \(error.localizedDescription)")
         }
+    }
+
+    /// Reads one store into the archive, then clears it on the watch, but
+    /// only once every record it holds is saved on the iPhone.
+    @MainActor
+    private func sync(_ store: WatchStore, from watch: ActivitySource) async throws {
+        let count = try await watch.recordCounts()[store] ?? 0
+        let wasFull = count >= store.capacity
+        if wasFull { fullStores.insert(store) } else { fullStores.remove(store) }
+        guard count > 0 else { return }
+
+        await beforeStream?()
+        let dump = try await watch.fetch(store, count: count)
+        merge(dump)
+        let received = dump.received(store)
+        log.add(.info, "Activity: \(received) of \(count) \(store.rawValue) records")
+        if wasFull { log.add(.error, "The watch's \(store.rawValue) memory was full: it had stopped recording") }
+
+        guard deleteAfterSync else { return }
+        guard received >= count, save() else {
+            log.add(.error, "\(store.rawValue): not everything was saved, records left on the watch")
+            return
+        }
+        // A record added while the others were coming in is not here yet.
+        guard try await watch.recordCounts()[store] == count else {
+            log.add(.info, "\(store.rawValue): new record during the sync, cleared next time")
+            return
+        }
+        try await watch.clear(store)
+        fullStores.remove(store)
     }
 
     func merge(_ dump: ZeTimeBluetoothManager.ActivityDump) {
@@ -305,15 +383,22 @@ final class ActivityStore: ObservableObject {
         return sleep.filter { $0.date > nightStart }.map(\.date).max()
     }
 
-    private func save() {
-        guard let fileURL else { return }
+    /// False if the history is not on disk: the watch must keep its records.
+    @discardableResult
+    private func save() -> Bool {
+        if !loaded { loaded = load() }
+        guard loaded, let fileURL else { return false }
         let archive = Archive(
             steps: steps, sleep: sleep, heartRate: heartRate,
             restingHeartRate: restingHeartRate, battery: batteryHistory,
-            lastSync: lastSync
+            lastSync: lastSync, fullStores: fullStores
         )
-        if let data = try? JSONEncoder().encode(archive) {
-            try? data.write(to: fileURL, options: .atomic)
+        do {
+            try JSONEncoder().encode(archive).write(to: fileURL, options: .atomic)
+            return true
+        } catch {
+            log.add(.error, "Activity history not saved: \(error.localizedDescription)")
+            return false
         }
     }
 }

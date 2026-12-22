@@ -2009,6 +2009,16 @@
         }
       }
     },
+    "Everything is saved on the iPhone first. The watch is then emptied after each sync." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout est d'abord enregistré sur l'iPhone. La montre est ensuite vidée après chaque synchro."
+          }
+        }
+      }
+    },
     "Experimental: up to 17 events" : {
       "localizations" : {
         "fr" : {
@@ -2379,18 +2389,18 @@
         }
       }
     },
-    "HR every %u min · auto-sync on connect if older than %@" : {
+    "HR every %u min · auto-sync if older than %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "HR every %1$u min · auto-sync on connect if older than %2$@"
+            "value" : "HR every %1$u min · auto-sync if older than %2$@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cardio toutes les %1$u min · synchro auto à la connexion si plus ancienne que %2$@"
+            "value" : "Cardio toutes les %1$u min · synchro auto si plus ancienne que %2$@"
           }
         }
       }
@@ -3243,6 +3253,16 @@
         }
       }
     },
+    "New readings are lost: %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les nouvelles mesures sont perdues : %@."
+          }
+        }
+      }
+    },
     "New reply" : {
       "localizations" : {
         "fr" : {
@@ -3979,12 +3999,12 @@
         }
       }
     },
-    "Records are removed from the watch once synced." : {
+    "Records are removed from the watch once synced. Otherwise its memory fills up and it stops recording." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les enregistrements sont supprimés de la montre une fois synchronisés."
+            "value" : "Les enregistrements sont supprimés de la montre une fois synchronisés. Sinon, sa mémoire se remplit et elle n'enregistre plus rien."
           }
         }
       }
@@ -4741,12 +4761,32 @@
         }
       }
     },
+    "Sync and empty the watch" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchroniser et vider la montre"
+          }
+        }
+      }
+    },
     "Synced %@" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Synchronisé %@"
+          }
+        }
+      }
+    },
+    "Syncing…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisation…"
           }
         }
       }
@@ -5477,6 +5517,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Informations montre"
+          }
+        }
+      }
+    },
+    "Watch memory full" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mémoire de la montre pleine"
           }
         }
       }
