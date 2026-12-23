@@ -238,7 +238,10 @@ async fn write_char(p: &Peripheral, ch: &Characteristic, data: &[u8], verbose: b
     if verbose {
         println!("[DFU TX {}] {}", ch.uuid, to_hex(data));
     }
-    p.write(ch, data, write_type).await?;
+    // A dead link can leave a write pending for ever (seen live 2026-12-23).
+    tokio::time::timeout(ACK_TIMEOUT, p.write(ch, data, write_type))
+        .await
+        .map_err(|_| "the watch stopped taking data")??;
     Ok(())
 }
 
