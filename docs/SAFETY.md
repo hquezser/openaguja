@@ -36,15 +36,23 @@ app or the safe command set (`WatchCommand` / `Command`):
   without understanding the recovery path. See `docs/PROTOCOL.md` →
   DFU.
 - **Patched firmware** (community `page4` Remote app, see
-  `docs/PROTOCOL.md` → DFU): tested on two watches only. A patch that
+  `docs/PROTOCOL.md` → DFU): tested on two watches only, and on a third
+  one merged with the `rawbuttons` patch. A patch that
   fails to boot can only be recovered by opening the watch and using an
   SWD probe. Try it in the artificialred.nl emulator first. OpenAguja
   never builds, ships or flashes patched firmware; it may only *listen*
-  for the `0xE8` events such firmware emits.
+  for the `0xE8` events such firmware emits and set button functions 20 and
+  21, which stock firmware refuses.
 - `0xEE` memory peeks (bootloader dumps): an address in NAND or an
   unmapped range faults the watch. Stick to documented ranges.
 - Alarms `0x97` edit uses the field block as identity — a malformed
   edit can corrupt the reminder list.
+
+- **Apollo images** (`ota`, `dfu-push --type 1`): a wrong header leaves a
+  watch that never starts again, without any Bluetooth recovery. OpenAguja
+  refuses an image whose link address, size (multiple of 4) or CRC-32C is
+  wrong. Losing power while the image header page is rewritten has the same
+  effect: charge the watch and keep it on its charger.
 
 ## Rules for contributors and agents
 

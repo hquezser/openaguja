@@ -21,12 +21,28 @@ enum WatchButtonTables {
         (18, String(localized: "Silent")), (19, String(localized: "Airplane")),
     ]
 
+    /// Fonctions ajoutées par les firmwares patchés, refusées par les autres.
+    /// Affichées en tête du menu : à la suite des vingt autres, il fallait
+    /// le faire défiler pour les voir.
+    static let patchedFunctions: [(id: UInt8, label: String)] = [
+        (ActionRouter.openRemoteFunction, String(localized: "Six-button page")),
+        (ActionRouter.sendEventFunction, String(localized: "Send to phone")),
+    ]
+
+    /// Refus de la fonction 20 ou 21 : la montre n'a pas le patch qu'il faut.
+    static func isMissingPatch(_ error: Error, function: UInt8) -> Bool {
+        guard function >= ActionRouter.sendEventFunction, case WatchError.refused = error else { return false }
+        return true
+    }
+
+    static let missingPatchMessage = String(localized: "this watch does not have the patched firmware, the button keeps its previous function")
+
     static func buttonLabel(_ id: UInt8) -> String {
         buttons.first { $0.id == id }?.label ?? String(localized: "Button \(id)")
     }
 
     static func functionLabel(_ id: UInt8) -> String {
-        functions.first { $0.id == id }?.label ?? String(localized: "Function \(id)")
+        (functions + patchedFunctions).first { $0.id == id }?.label ?? String(localized: "Function \(id)")
     }
 }
 
@@ -58,7 +74,6 @@ struct RoutingView: View {
 
     @State private var segment = Segment.physical
     @State private var pending: Pending?
-    @State private var assignments: [UInt8: UInt8] = [:]
     @State private var loading = false
     @State private var error: String?
     @State private var success: String?
@@ -66,8 +81,8 @@ struct RoutingView: View {
 
     /// Actions « alertes » : trouver, caméra, appel rejeté, SOS, réponse.
     private static let alertIds: Set<String> = ["find_phone", "camera", "call_rejected", "sos", "quick_reply"]
-    /// Les boutons Remote n'existent qu'avec le firmware patché.
-    private static let remoteFooter: LocalizedStringKey = "Only watches running the community “Remote” firmware patch send these buttons (zetime.artificialred.nl). Stock firmware never does."
+    /// Gestes directs et boutons Remote : firmware patché seulement.
+    private static let remoteFooter: LocalizedStringKey = "Only watches with patched firmware send these. The first five need the “rawbuttons” patch: set a button to “Send to phone” under Physical; the double click is always on. Buttons 1–6 need the community “Remote” patch (zetime.artificialred.nl)."
     /// Actions « média » : transport et volume.
     private static let mediaIds: Set<String> = ["play", "pause", "previous", "next", "volume_up", "volume_down"]
 
@@ -75,7 +90,7 @@ struct RoutingView: View {
         ActionRouter.actions.filter {
             switch segment {
             case .alerts: return Self.alertIds.contains($0.id)
-            case .remote: return ActionRouter.isRemoteAction($0.id)
+            case .remote: return ActionRouter.patchedActionIds.contains($0.id)
             default: return Self.mediaIds.contains($0.id)
             }
         }
@@ -94,7 +109,7 @@ struct RoutingView: View {
             .padding(.bottom, 12)
         }
         .scrollIndicators(.hidden)
-        .task { if assignments.isEmpty { await load() } }
+        .task(id: bluetooth.isReady) { await load() }
         .confirmationDialog("Confirm", item: $pending) { action in
             switch action {
             case .mode(let mode):
@@ -130,9 +145,46 @@ struct RoutingView: View {
                 ForEach(Array(router.modes.enumerated()), id: \.element.id) { i, mode in
                     if i > 0 { ZTRowDivider() }
                     modeRow(mode)
+                    if router.activeMode == mode, !mode.labels.isEmpty { modeLabels(mode) }
+                }
+                if router.modes.contains(where: { !$0.labels.isEmpty }) {
+                    ZTRowDivider()
+                    ZTRow(icon: "text.bubble", iconTint: ZTColor.info, iconBg: ZTColor.info,
+                          label: "Button reminder on the watch",
+                          sub: "When the mode changes, the first \(ActionRouter.reminderLimit) times for each, outside do-not-disturb hours") {
+                        Toggle("", isOn: $router.remindsButtons).labelsHidden().tint(ZTColor.primary)
+                    }
                 }
             }
         }
+    }
+
+    /// What each button does in the active mode: the six numbers in two
+    /// columns, then the physical buttons.
+    private func modeLabels(_ mode: RouteMode) -> some View {
+        let known = RouteMode.gestures.filter { mode.labels[$0.id] != nil }
+        return VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .topLeading), count: 2),
+                      alignment: .leading, spacing: 8) {
+                ForEach(known.filter { $0.id == $0.name }, id: \.id) { gesture in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(gesture.name).fontWeight(.semibold).foregroundStyle(ZTColor.primary)
+                        Text(mode.labels[gesture.id] ?? "").foregroundStyle(ZTColor.foreground)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            ForEach(known.filter { $0.id != $0.name }, id: \.id) { gesture in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(gesture.name).foregroundStyle(ZTColor.muted).frame(width: 96, alignment: .leading)
+                    Text(mode.labels[gesture.id] ?? "").foregroundStyle(ZTColor.foreground)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .font(.footnote)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 56).padding(.trailing, 16).padding(.bottom, 12)
     }
 
     private func modeRow(_ mode: RouteMode) -> some View {
@@ -158,12 +210,12 @@ struct RoutingView: View {
     /// Résumé d'un mode importé : cibles propres et effets de bord.
     private static func modeDetail(_ mode: RouteMode) -> String {
         var parts: [String] = []
-        if !mode.targets.isEmpty { parts.append("\(mode.targets.count) own target(s)") }
-        if !mode.bindings.buttons.isEmpty { parts.append("\(mode.bindings.buttons.count) button(s)") }
+        if !mode.targets.isEmpty { parts.append(String(localized: "\(mode.targets.count) own target(s)")) }
+        if !mode.bindings.buttons.isEmpty { parts.append(String(localized: "\(mode.bindings.buttons.count) button(s)")) }
         if !mode.bindings.daemonCommands.isEmpty || !mode.bindings.onActivate.isEmpty
-            || !mode.bindings.onActivateTimed.isEmpty { parts.append("Mac commands") }
-        if mode.bindings.musicViaNowPlaying { parts.append("music via player") }
-        return parts.isEmpty ? "Default targets" : parts.joined(separator: " · ")
+            || !mode.bindings.onActivateTimed.isEmpty { parts.append(String(localized: "Mac commands")) }
+        if mode.bindings.musicViaNowPlaying { parts.append(String(localized: "music via player")) }
+        return parts.isEmpty ? String(localized: "Default targets") : parts.joined(separator: " · ")
     }
 
     private var modesEmptyCard: some View {
@@ -216,7 +268,7 @@ struct RoutingView: View {
     // MARK: - Physical buttons (0x2E)
 
     private var physicalCard: some View {
-        ZTSection(title: "Physical") {
+        ZTSection(title: "Physical", footer: error.map { "\($0)" }) {
             ZTList {
                 ForEach(Array(WatchButtonTables.buttons.enumerated()), id: \.element.id) { i, button in
                     if i > 0 { ZTRowDivider() }
@@ -232,10 +284,18 @@ struct RoutingView: View {
             Text(LocalizedStringKey(button.label)).font(.callout).foregroundStyle(ZTColor.foreground)
             Spacer()
             Picker("", selection: Binding(
-                get: { assignments[button.id] ?? 0 },
-                set: { function in Task { await assign(button.id, function) } }
+                get: { bluetooth.buttonFunctions.first { $0.button == button.id }?.function },
+                set: { function in if let function { Task { await assign(button.id, function) } } }
             )) {
-                ForEach(WatchButtonTables.functions, id: \.id) { Text(LocalizedStringKey($0.label)).tag($0.id) }
+                if !bluetooth.buttonFunctions.contains(where: { $0.button == button.id }) {
+                    Text("—").tag(UInt8?.none)
+                }
+                Section("Patched firmware") {
+                    ForEach(WatchButtonTables.patchedFunctions, id: \.id) { Text(LocalizedStringKey($0.label)).tag(UInt8?.some($0.id)) }
+                }
+                Section {
+                    ForEach(WatchButtonTables.functions, id: \.id) { Text(LocalizedStringKey($0.label)).tag(UInt8?.some($0.id)) }
+                }
             }
             .pickerStyle(.menu).labelsHidden()
             .disabled(!bluetooth.isReady)
@@ -297,8 +357,7 @@ struct RoutingView: View {
         loading = true
         defer { loading = false }
         do {
-            let read = try await bluetooth.readButtons()
-            assignments = Dictionary(read.map { ($0.button, $0.function) }, uniquingKeysWith: { $1 })
+            bluetooth.buttonFunctions = try await bluetooth.readButtons()
             error = nil
         } catch {
             self.error = String(localized: "Read: \(error.localizedDescription)")
@@ -310,12 +369,13 @@ struct RoutingView: View {
         let label = WatchButtonTables.buttonLabel(button)
         do {
             try await bluetooth.perform(.setButtonFunction(button: button, function: function), label: label)
-            assignments[button] = function
-            Task { await bluetooth.refreshButtonFunctions() }
+            await bluetooth.refreshButtonFunctions()
             error = nil
             success = label
         } catch {
-            self.error = "\(label): \(error.localizedDescription)"
+            let reason = WatchButtonTables.isMissingPatch(error, function: function)
+                ? WatchButtonTables.missingPatchMessage : error.localizedDescription
+            self.error = "\(label): \(reason)"
         }
     }
 }

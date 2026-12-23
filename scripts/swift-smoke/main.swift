@@ -105,6 +105,19 @@ do {
     } else {
         check(false, "decodeFrame 0xE8 -> \(remote)")
     }
+    // Gestes directs (firmware patché `rawbuttons`), n = 0x11-0x15.
+    let gestures: [(UInt8, String)] = [
+        (0x11, "button_top"), (0x12, "button_bottom"), (0x13, "crown_click"),
+        (0x14, "crown_long"), (0x15, "crown_double"),
+    ]
+    for (n, id) in gestures {
+        let frame = try decodeFrame(frame: Data([0x6F, 0xE8, 0x71, 0x01, 0x00, n, 0x8F]))
+        if case .action(let action) = frame {
+            check(watchActionId(action: action) == id, "decodeFrame 0xE8 \(n) -> \(id)")
+        } else {
+            check(false, "decodeFrame 0xE8 \(n) -> \(frame)")
+        }
+    }
     let reply = try decodeFrame(frame: Data([0x6F, 0xDD, 0x71, 0x02, 0x00, 0x0D, 0x03, 0x8F]))
     if case .action(let action) = reply,
        case .quickReply(let opcode, _, let presetCrc, _, _, _, let isContent, let raw) = action,

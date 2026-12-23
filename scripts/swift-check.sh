@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Vérifie le code Swift sans Xcode :
-#  1. typecheck des fichiers non-UI (BLE, ponts webhook/daemon, trousseau,
-#     profil) compilés avec les bindings UniFFI dans le même module —
+#  1. fichiers non-UI (BLE, ponts webhook/daemon, trousseau, profil)
+#     compilés avec les bindings UniFFI dans le même module —
 #     App/AppDelegate/vues exclus : UIKit et modifiers iOS n'existent pas
-#     côté macOS.
+#     côté macOS. Le binaire obtenu teste la synchro d'activité contre une
+#     fausse montre.
 #  2. smoke tests compilés et exécutés : protocole BLE contre
 #     libopenaguja_ffi.a, et modèle de profil (sans FFI).
 set -euo pipefail
@@ -17,8 +18,8 @@ cargo run -p openaguja-ffi --features bindgen --bin uniffi-bindgen -- \
     generate --library target/release/libopenaguja_ffi.a \
     --language swift --out-dir "$BINDINGS"
 
-echo "== typecheck (macOS arm64, fichiers non-UI) =="
-swiftc -typecheck -swift-version 5 \
+echo "== typecheck (macOS arm64, fichiers non-UI) + smoke test (synchro d'activité) =="
+swiftc -swift-version 5 \
     -target "$TARGET" \
     -Xcc -fmodule-map-file="$BINDINGS/openaguja_ffiFFI.modulemap" \
     -I "$BINDINGS" \
@@ -26,6 +27,7 @@ swiftc -typecheck -swift-version 5 \
     ios/OpenAguja/ZeTimeBluetoothManager.swift \
     ios/OpenAguja/WatchAPI.swift \
     ios/OpenAguja/MemoryDump.swift \
+    ios/OpenAguja/MemoryDumpPlan.swift \
     ios/OpenAguja/LogStore.swift \
     ios/OpenAguja/WatchSettingsModel.swift \
     ios/OpenAguja/EnergyProfile.swift \
@@ -42,7 +44,11 @@ swiftc -typecheck -swift-version 5 \
     ios/OpenAguja/TelemetryHistory.swift \
     ios/OpenAguja/TelemetryService.swift \
     ios/OpenAguja/HeartRateService.swift \
-    ios/OpenAguja/Keychain.swift
+    ios/OpenAguja/Keychain.swift \
+    scripts/swift-smoke/activity_main.swift \
+    target/release/libopenaguja_ffi.a \
+    -o /tmp/openaguja-activity-smoke
+/tmp/openaguja-activity-smoke
 
 echo "== smoke test (protocole) =="
 swiftc -swift-version 5 \
@@ -65,6 +71,7 @@ swiftc -swift-version 5 \
     ios/OpenAguja/WristFeedback.swift \
     ios/OpenAguja/LogStore.swift \
     ios/OpenAguja/Keychain.swift \
+    ios/OpenAguja/MemoryDumpPlan.swift \
     "$PWD/scripts/swift-smoke/profile_main.swift" \
     -o /tmp/openaguja-profile-smoke
 /tmp/openaguja-profile-smoke

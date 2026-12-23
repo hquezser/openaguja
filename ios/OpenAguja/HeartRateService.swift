@@ -148,17 +148,22 @@ final class HeartRateService: ObservableObject {
     /// Attend qu'un nouveau record cardio apparaisse, puis fusionne et
     /// retourne le plus récent. `nil` si le délai est dépassé.
     @MainActor
-    private func awaitNextHeartRateRecord(baseline: Int) async throws -> HeartRateRecord? {
+    private func awaitNextHeartRate(since start: Date, baseline: Int) async throws -> ActivityStore.HeartRateSample? {
+        var baseline = baseline
         let deadline = Date().addingTimeInterval(Self.measureTimeout)
         while Date() < deadline {
             try await Task.sleep(nanoseconds: UInt64(Self.pollInterval) * 1_000_000_000)
             let count = try await heartRateRecordCount()
+            // A sync may have saved the new record already, then cleared the
+            // watch, whose count starts again from zero.
+            if let last = activity.heartRate.last, last.date >= start { return last }
+            if count < baseline { baseline = 0 }
             guard count > baseline else { continue }
             let records = try await watch.fetchHeartRate()
             activity.mergeHeartRate(records)
-            return records.max {
-                ($0.time.date ?? .distantPast) < ($1.time.date ?? .distantPast)
-            }
+            return records
+                .compactMap { r in r.time.date.map { ActivityStore.HeartRateSample(date: $0, bpm: Int(r.bpm)) } }
+                .max { $0.date < $1.date }
         }
         return nil
     }
@@ -197,9 +202,7 @@ final class HeartRateService: ObservableObject {
         do {
             try await overrideInterval()
             let baseline = try await heartRateRecordCount()
-            guard let record = try await awaitNextHeartRateRecord(baseline: baseline),
-                  record.bpm > 0, let date = record.time.date
-            else {
+            guard let reading = try await awaitNextHeartRate(since: startedAt, baseline: baseline), reading.bpm > 0 else {
                 UserDefaults.standard.removeObject(forKey: Self.pendingFCRKey)
                 await restoreInterval()
                 log.add(.error, "RHR: no HR reading within \(Int(Self.measureTimeout / 60)) min")
@@ -207,8 +210,8 @@ final class HeartRateService: ObservableObject {
             }
             UserDefaults.standard.removeObject(forKey: Self.pendingFCRKey)
             await restoreInterval()
-            activity.recordRestingHeartRate(Int(record.bpm), at: date)
-            log.add(.event, "FCR : \(record.bpm) bpm")
+            activity.recordRestingHeartRate(reading.bpm, at: reading.date)
+            log.add(.event, "FCR : \(reading.bpm) bpm")
         } catch {
             // Pending conservé : le relevé a pu être stocké avant
             // l'erreur — la prochaine connexion retentera.

@@ -20,7 +20,7 @@ export const en: LocaleContent = {
       { label: 'Webhook routing and telemetry', done: true },
       { label: 'Custom watchfaces and DFU updates', done: true },
       { label: 'Firmware image tools (openaguja-lab)', done: true },
-      { label: 'IPA v1.1.0 in Releases', done: true },
+      { label: 'IPA v1.2.0 in Releases', done: true },
       { label: 'FR/EN site live (GitHub Pages)', done: true },
     ],
     tryTitle: '## Try it',
@@ -29,6 +29,7 @@ export const en: LocaleContent = {
     code: 'git clone https://github.com/hquezser/openaguja.git\ncd openaguja\n# then follow docs/INSTALL.md',
     logTitle: '## Captain’s log',
     log: [
+      { date: '2026-12-23', text: 'IPA v1.2.0 published in Releases — the app empties the watch’s memory after each sync and shows what is left in it, three distinct vibrations for yes, no and no clear answer, and the buttons of a modified firmware are recognised. In openaguja-lab, images now go to the watch in small pieces.' },
       { date: '2026-11-27', text: 'IPA v1.1.0 published in Releases — fixes the sleep-stage legend showing raw localization keys, and adds bedtime/wake times to the Activity tab and day detail.' },
       { date: '2026-11-16', text: 'IPA v1.0.0 published in Releases — unsigned, installable via SideStore or AltStore. The site went FR/EN with the new visual identity (banner, favicon).' },
       { date: '2026-11-16', text: 'The site is live. The app passed end-to-end validation on iPhone: connection, routing modes, webhook and macOS daemon.' },
@@ -75,7 +76,7 @@ export const en: LocaleContent = {
         { type: 'h2', text: 'Advanced, no jailbreak needed' },
         { type: 'p', text: 'Routing modes (desk, sport, nomad…), importable JSON profiles, technical log, memory dump and maintenance tools. Developer mode hides all of that for everyday use.' },
         { type: 'h2', text: 'Firmware side' },
-        { type: 'p', text: 'Custom watchface upload, image partition reading and documented DFU updates. The tools that retouch images (menu icons, boot logo) live in the separate [openaguja-lab](https://github.com/hquezser/openaguja-lab) repo — no firmware shipped, at your own risk.' },
+        { type: 'p', text: 'Custom watchface upload, image partition reading and documented DFU updates. The app also understands the six on-screen buttons of the firmware modified by [artificialred.nl](https://zetime.artificialred.nl), without shipping that firmware. The tools that retouch images (menu icons, boot logo) live in the separate [openaguja-lab](https://github.com/hquezser/openaguja-lab) repo — no firmware shipped, at your own risk.' },
         { type: 'notice', text: 'No account required, no OpenAguja server: everything stays between your iPhone and your watch.' },
       ]},
     ]},
@@ -89,7 +90,7 @@ export const en: LocaleContent = {
         { type: 'h2', id: 'prereqs', text: '01. Requirements' },
         { type: 'p', text: 'An iPhone on iOS 16+, a charged ZeTime watch and Bluetooth on. To build it yourself: macOS, Xcode and an Apple ID (a free one is enough to sign on your own device). The full guide lives in the repo’s [docs/INSTALL.md](https://github.com/hquezser/openaguja/blob/main/docs/INSTALL.md).' },
         { type: 'h2', id: 'sidestore', text: '02. SideStore or AltStore' },
-        { type: 'p', text: 'The v1.1.0 IPA is available in the repo’s [Releases](https://github.com/hquezser/openaguja/releases) — unsigned: SideStore (recommended, automatic refresh) or AltStore signs it locally with your certificate. You can also build the IPA yourself. Once installed, the app updates like any sideloaded app.' },
+        { type: 'p', text: 'The v1.2.0 IPA is available in the repo’s [Releases](https://github.com/hquezser/openaguja/releases) — unsigned: SideStore (recommended, automatic refresh) or AltStore signs it locally with your certificate. You can also build the IPA yourself. Once installed, the app updates like any sideloaded app.' },
         { type: 'h2', id: 'sources', text: '03. Build from source' },
         { type: 'p', text: 'Clone the repo, generate the Xcode project with xcodegen, fill in your Team ID in `ios/Config/Local.xcconfig` (template provided), then build and run to your iPhone. The default bundle id is generic: change it if you share the device with another signature.' },
         { type: 'code', label: 'SHELL', code: 'git clone https://github.com/hquezser/openaguja.git\ncd openaguja\ncd ios && xcodegen generate\n# open OpenAguja.xcodeproj in Xcode, pick your team' },
@@ -154,6 +155,17 @@ export const en: LocaleContent = {
   ],
   articles: [
     {
+      slug: 'watch-memory', title: 'Why the watch had stopped counting', date: '2026-12-23',
+      tags: ['Activity', 'Protocol'], readingTime: 3,
+      summary: 'No heart rate for two weeks, and no error anywhere. The watch’s memory was full, and it tells nobody.',
+      content: [
+        { title: 'A silent failure', text: 'The watch answered, syncs completed, yet heart-rate readings stopped two weeks earlier. The cause: the ZeTime keeps its records in three stores of fixed size — 409 for steps, 1024 for sleep, 1024 for heart rate. Once full, a store drops every new record without a word.' },
+        { title: 'Less than four days', text: 'With a heart-rate reading every five minutes, that store fills in less than four days. A full store also makes syncs endless: the watch sends everything again from the start, at about two notifications a second.' },
+        { title: 'Empty it, but only once everything has arrived', text: 'Since v1.2.0 the app empties the watch after each sync. It waits until every record has been received and saved, checks the count with the watch again, then clears. The Activity tab shows what is left, by the watch’s own count. The option can be turned off.' },
+        { title: 'For the curious', text: 'The opcodes to read, count and clear are described in [PROTOCOL.md](https://github.com/hquezser/openaguja/blob/main/docs/PROTOCOL.md), section “Activity stores”. Worth remembering if you write your own client: send nothing else during a read.' },
+      ],
+    },
+    {
       slug: 'zetime-protocol-in-5-minutes', title: 'The ZeTime protocol in 5 minutes', date: '2026-11-02',
       tags: ['Protocol', 'BLE'], readingTime: 6,
       summary: 'One GATT service, four characteristics, a frame envelope and a couple dozen opcodes: everything you need to know before touching a ZeTime watch.',
@@ -169,7 +181,7 @@ export const en: LocaleContent = {
       summary: 'Menu icons and the boot logo live in BGR565 image partitions. Here is how openaguja-lab tools rewrite them cleanly, touching only the intended region.',
       content: [
         { title: 'Pixels, not code', text: 'The watch’s menus are raw images in the Picture_*.bin partitions: 72×72 BGR565 pixels for icons, 18 frames of 156×34 for the boot logo. No exotic compression, no container: they can be rewritten byte by byte.' },
-        { title: 'Verify before flashing', text: 'Each tool compares the modified image with the original and refuses to write if a byte outside the target region changed. Flashing then happens in 64 KB-aligned slices through the proprietary DFU — never the whole image at once.' },
+        { title: 'Verify before flashing', text: 'Each tool compares the modified image with the original and refuses to write if a byte outside the target region changed. The image then goes out in 128 KB pieces, in order, through the proprietary DFU: if Bluetooth drops, only the current piece is sent again.' },
         { title: 'The lab, not the firmware', text: 'openaguja-lab ships the tools but no firmware: you start from your own dumps, you own the risks, and nobody hands you proprietary code. That’s the deal.' },
       ],
     },

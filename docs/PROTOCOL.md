@@ -73,9 +73,9 @@ Every command below is a real action on real hardware.
 | `0x36` | Does not exist in A2.0.55 dispatch table |
 | `0x50` | Daily goals (5× `[u16le value][flag]`) |
 | `0x52` | Data availability (steps/sleep/HR record counts) |
-| `0x53`/`0x54` | Step data get/delete |
-| `0x55`/`0x56` | Sleep data get/delete + sleep records |
-| `0x57`–`0x5B` | Heart-rate / blood-pressure data family |
+| `0x53`/`0x54` | Step data clear/get (see *Activity stores*) |
+| `0x55`/`0x56` | Sleep data clear/get |
+| `0x57`–`0x5B` | Heart-rate / blood-pressure data family (`0x5A` clears the heart-rate store) |
 | `0x5C` | Auto heart-rate interval |
 | `0x58` | Auto-sleep window `[enterH][enterM][exitH][exitM][days]` |
 | `0x61` | Heart-rate record collection |
@@ -172,8 +172,35 @@ The authoritative per-command encoders live in
   pairing/bind still required.
 - `0x91` GET → single status byte; `0xEE` GET `[00]` → empty reply
   (keyed read); `0xF8` GET → 7-byte datetime.
-- `0x56` GET streams 8-byte internal records from flash `0xA8000`
-  (accounting records, not an app table).
+
+## Activity stores (0x52-0x56, 0x5A, 0x61)
+
+The watch keeps its records in three flash stores of fixed size. Read from
+the A2.0.55 code and run in the emulator. The step and heart-rate stores were
+also seen full on a real watch.
+
+| Store | Holds | Flash | Read (GET) | Clear (SET) |
+|---|---|---|---|---|
+| Steps | 409 records | `0xA6000` | `0x54` | `0x53` |
+| Sleep | 1024 records | `0xA8000` | `0x56` | `0x55` |
+| Heart rate | 1024 records | `0xAA000` | `0x61` | `0x5A` |
+
+- **A full store silently drops every new record** until it is cleared. With
+  a heart-rate interval of 5 minutes, that store fills in less than four
+  days. The totals on the watch's own screens are kept elsewhere: they go on
+  counting, and clearing does not change them.
+- Counts: `0x52` GET → `[steps:u16le][sleep:u16le][heart rate:u16le]`.
+- A read sends one notification per record (heart rate: one or two), always
+  from the first record, each with its index from 1 to the count. It cannot
+  be resumed. A real watch needs about half a second per notification, so a
+  full store takes minutes.
+- **Send nothing else during a read.** In the emulator, another request in
+  the middle of the stream breaks the link.
+- Clear = `6F <opcode> 71 01 00 00 8F`, acked by `0x01`. It empties the whole
+  store, records added since the read included. The iOS app therefore clears
+  only once every index has arrived and is saved, and `0x52` still gives the
+  same count. Confirmed on a real
+  watch (2026-12-23): all three counts read back as 0.
 
 ## Physical buttons (0x2E)
 
@@ -184,6 +211,13 @@ The authoritative per-command encoders live in
   status 0 live (2026-10-29, again 2026-10-30 after reset).
 - GET `6F 2E 70 01 00 00 8F` → same `[0x02][button][function]` records.
   Live-read on one unit: UP→1, BOTTOM→6, OTS_SHORT→4, OTS_LONG→6.
+- Function 20 (`0x14`) = "send the press to the phone", **`rawbuttons`
+  firmware patch only** (see `0xE8` below). Stock 2.0.55 refuses it with
+  status 1 and keeps the previous function (emulator, 2026-12-22).
+- Function 21 (`0x15`) = "open the six-button page" straight from the
+  watch face, only with a build that merges `rawbuttons` and `page4`
+  (confirmed on a real watch with the upper button, 2026-12-22). Stock
+  2.0.55 and `rawbuttons` alone refuse it (emulator, 2026-12-22).
 - Swipe gestures are **not** configurable — `0x2E` covers buttons only.
 
 ## Notifications & watch→phone events (0x8004)
@@ -220,6 +254,23 @@ the app logs raw bytes.
   it, and routes it as the actions `remote_1`…`remote_6`; webhook/daemon
   results drive the usual haptic feedback. Real-world check:
   [validation/remote-app-0xE8.md](validation/remote-app-0xE8.md).
+- `0xE8` with n = 0x11–0x15 (**`rawbuttons` patch only**; the double
+  click is confirmed on a real watch, 2026-12-22, the other four in the
+  emulator only): a physical gesture sent directly,
+  without opening a screen. No ack.
+
+  | n | Gesture | Action id |
+  |---|---|---|
+  | `0x11` | top button | `button_top` |
+  | `0x12` | bottom button | `button_bottom` |
+  | `0x13` | crown short press | `crown_click` |
+  | `0x14` | crown long press | `crown_long` |
+  | `0x15` | crown double click | `crown_double` |
+
+  The first four need function 20 on their button. The double click is
+  always on, also with the display off, and still moves the hands as in
+  stock firmware. Without a phone the press is
+  dropped, never sent later.
 
 - `0xD0` music state query payload = `[source:1]` — the player picked
   on the watch's music screen: 0 = default slot, 1 = Deezer, 2 = Spotify
@@ -255,6 +306,18 @@ the app logs raw bytes.
 - Notifications reach the watch straight from iOS via ANCS (system
   Bluetooth), not through this app; the watch only filters by category.
   Per-app filtering is iPhone-side (iOS notification settings).
+- Messages pushed with `0x76` are filtered too, and **the watch answers
+  status 0 even when it shows nothing** (emulator, 2026-12-22). They are
+  dropped during do-not-disturb (`0x15`, both ends of the window
+  included) and when the `0x90` switch of their category is off: bit 5
+  for kind 0, bit 6 for kind 1, bit 8 for kinds 3 and 14, bit 7 for the
+  others. Kinds 4, 5, 6 and 22 never reach the message list. Read both
+  settings before a message that must be seen.
+- A pushed title and body hold 255 UTF-8 bytes each. The list shows the
+  title and the first 24 characters or so of the body; a tap opens the
+  text, five lines a page, and the crown turns the pages. Line breaks
+  are drawn as a character: separate items with commas (emulator,
+  2026-12-22).
 
 ## Music (0xD0)
 
@@ -308,8 +371,10 @@ the app logs raw bytes.
   client zip (MIT) ships `tools/fwpatch.py` + `patches/page4`; the
   build only accepts an unmodified `Apollo_2.0.55.bin`. No patched or
   official firmware is redistributed (MyKronoz code). Tested on two
-  watches only (A2.0.55, hardware W07A); a patch that doesn't boot
-  leaves the watch dark or boot-looping, recoverable **only over SWD**.
+  watches only (A2.0.55, hardware W07A). A build merging `page4` and
+  `rawbuttons` runs on a third one, sold as W07B (2026-12-22). A patch
+  that doesn't boot leaves the watch dark or boot-looping, recoverable
+  **only over SWD**.
 - Bootloader = first 64 KB of flash, never changed by updates; it can
   be read (not written) with `0xEE` memory peeks (1024 × 64 B,
   ~30 min). Reference SHA-256, identical on A1.7.44 and A2.0.55

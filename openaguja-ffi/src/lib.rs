@@ -112,6 +112,34 @@ impl From<NotificationKind> for protocol::NotificationKind {
     }
 }
 
+/// Physical gesture reported by the `rawbuttons` firmware patch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ButtonGesture {
+    Top,
+    Bottom,
+    CrownClick,
+    CrownLong,
+    CrownDouble,
+}
+
+macro_rules! convert_gesture {
+    ($from:ty => $to:ty) => {
+        impl From<$from> for $to {
+            fn from(g: $from) -> Self {
+                match g {
+                    <$from>::Top => Self::Top,
+                    <$from>::Bottom => Self::Bottom,
+                    <$from>::CrownClick => Self::CrownClick,
+                    <$from>::CrownLong => Self::CrownLong,
+                    <$from>::CrownDouble => Self::CrownDouble,
+                }
+            }
+        }
+    };
+}
+convert_gesture!(openaguja::protocol::parse::ButtonGesture => ButtonGesture);
+convert_gesture!(ButtonGesture => openaguja::protocol::parse::ButtonGesture);
+
 /// An action the user triggered on the watch (music controls, call reject,
 /// camera remote, find-phone, SOS, quick reply).
 #[derive(Debug, Clone, uniffi::Enum)]
@@ -135,6 +163,12 @@ pub enum WatchAction {
     /// ack expected. Routed as `remote_1`…`remote_6`.
     RemoteButton {
         button: u8,
+    },
+    /// 0xE8, n = 0x11–0x15 — physical button or crown gesture sent directly
+    /// by the `rawbuttons` firmware patch. Stock firmware never sends it; no
+    /// ack expected.
+    RawButton {
+        gesture: ButtonGesture,
     },
     /// Quick reply to a notification (0xDD SMS / 0xE6 social selection,
     /// 0xDE content follow-up). `text` is the best locally-resolved reply
@@ -281,6 +315,11 @@ pub fn decode_frame(frame: Vec<u8>) -> Result<WatchFrame, ZeTimeError> {
             WatchEvent::RemoteButton(button) => WatchFrame::Action {
                 action: WatchAction::RemoteButton { button },
             },
+            WatchEvent::RawButton(gesture) => WatchFrame::Action {
+                action: WatchAction::RawButton {
+                    gesture: gesture.into(),
+                },
+            },
             WatchEvent::QuickReply(ev) => WatchFrame::Action {
                 action: WatchAction::QuickReply {
                     opcode: ev.opcode,
@@ -321,6 +360,9 @@ pub fn watch_action_id(action: WatchAction) -> String {
         WatchAction::FindPhone => "find_phone",
         WatchAction::Sos => "sos",
         WatchAction::QuickReply { .. } => "quick_reply",
+        WatchAction::RawButton { gesture } => {
+            openaguja::protocol::parse::ButtonGesture::from(gesture).action_id()
+        }
         WatchAction::RemoteButton { button } => {
             openaguja::protocol::parse::remote_action_id(button).unwrap_or("remote")
         }
@@ -602,6 +644,15 @@ mod tests {
                 action: WatchAction::Camera
             }
         ));
+        // Raw gesture (rawbuttons patch): crown double click
+        assert!(matches!(
+            decode_frame(vec![0x6F, 0xE8, 0x71, 0x01, 0x00, 0x15, 0x8F]).unwrap(),
+            WatchFrame::Action {
+                action: WatchAction::RawButton {
+                    gesture: ButtonGesture::CrownDouble
+                }
+            }
+        ));
         // Patched-firmware Remote button 3
         assert!(matches!(
             decode_frame(vec![0x6F, 0xE8, 0x71, 0x01, 0x00, 0x03, 0x8F]).unwrap(),
@@ -727,6 +778,12 @@ mod tests {
         assert_eq!(
             watch_action_id(WatchAction::RemoteButton { button: 6 }),
             "remote_6"
+        );
+        assert_eq!(
+            watch_action_id(WatchAction::RawButton {
+                gesture: ButtonGesture::Top
+            }),
+            "button_top"
         );
         assert_eq!(watch_action_id(WatchAction::Sos), "sos");
         assert_eq!(

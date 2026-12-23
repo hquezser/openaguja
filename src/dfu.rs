@@ -156,9 +156,15 @@ where
 
 /// A DFU-mode ZeTime advertises an 8-hex-digit name like `07B33053`
 /// (serial-derived, see watchface::dfu_name), optionally followed by a
-/// bracketed slot address. Used when no `dfu_name` hint is available.
+/// bracketed slot address. With an empty serial it can also show up as the
+/// bare family, `07A` (seen live on 2026-12-23, after a first DFU connection).
 fn looks_like_dfu_name(name: &str) -> bool {
-    name.len() >= 8 && name.starts_with("07") && name[..8].bytes().all(|b| b.is_ascii_hexdigit())
+    let name = name.trim_matches(['\0', ' ']);
+    matches!(name, "07A" | "07B")
+        || name
+            .as_bytes()
+            .get(..8)
+            .is_some_and(|b| b.starts_with(b"07") && b.iter().all(u8::is_ascii_hexdigit))
 }
 
 /// Scan for the DFU-mode peripheral: name-prefix match when `dfu_name` is
@@ -232,6 +238,38 @@ async fn write_char(p: &Peripheral, ch: &Characteristic, data: &[u8], verbose: b
     if verbose {
         println!("[DFU TX {}] {}", ch.uuid, to_hex(data));
     }
-    p.write(ch, data, write_type).await?;
+    // A dead link can leave a write pending for ever (seen live 2026-12-23).
+    tokio::time::timeout(ACK_TIMEOUT, p.write(ch, data, write_type))
+        .await
+        .map_err(|_| "the watch stopped taking data")??;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::looks_like_dfu_name;
+
+    #[test]
+    fn recognises_every_dfu_name_seen() {
+        for name in [
+            "07B33053",
+            "07B33053 [07A00000]",
+            "07A00000 [07A]",
+            "07A",
+            "07A\0\0",
+        ] {
+            assert!(looks_like_dfu_name(name), "{name:?}");
+        }
+        for name in [
+            "ZeTime#",
+            "",
+            "07",
+            "07C",
+            "07A1",
+            "07 iPhone",
+            "ResMed 741551",
+        ] {
+            assert!(!looks_like_dfu_name(name), "{name:?}");
+        }
+    }
 }

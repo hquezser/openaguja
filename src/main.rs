@@ -1124,7 +1124,7 @@ fn plan(cli: &Cli) -> Result<Plan> {
             addr,
             update_type,
         } => Ok(Plan::DfuPush {
-            content: std::fs::read(file)?,
+            content: app::dfu_push_content(std::fs::read(file)?, *update_type)?,
             ota_address: *addr,
             update_type: *update_type,
         }),
@@ -1252,6 +1252,17 @@ async fn main() -> Result<()> {
         update_type,
     } = &plan
     {
+        if cli.mock {
+            return MockTransport::new(80)
+                .dfu_transfer(
+                    None,
+                    content,
+                    *ota_address,
+                    watchface::crc16(content),
+                    *update_type,
+                )
+                .await;
+        }
         return dfu::upload(
             None,
             content,

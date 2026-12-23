@@ -263,6 +263,7 @@ fn button_function_name(id: u8) -> &'static str {
         17 => "do not disturb",
         18 => "silent mode",
         19 => "flight mode",
+        20 => "send event (patched firmware)",
         _ => "?",
     }
 }
@@ -926,6 +927,73 @@ pub fn ota_update_type(file_name: &str) -> u8 {
     }
 }
 
+/// Main-processor image: checks what the bootloader will rely on, because a
+/// wrong header or size leaves a watch that never starts again (SWD only).
+/// `content` is the .bin file without its first 4 bytes:
+/// `[link:4][numBytes:4][crc:4]…`, payload at 0x3C.
+pub fn check_apollo_content(content: &[u8]) -> Result<()> {
+    const HEADER: usize = 0x3C;
+    const LINK: u32 = 0x0001_2000;
+    const MAX_END: usize = 0x9_2000; // the watch stores its settings from here
+    let word = |at: usize| {
+        content
+            .get(at..at + 4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let (Some(link), Some(size), Some(crc)) = (word(0), word(4), word(8)) else {
+        return Err("not an Apollo image: too short".into());
+    };
+    let payload = content.get(HEADER..).unwrap_or_default();
+    if link != LINK {
+        return Err(format!("not an Apollo image: link address {link:#X}, not {LINK:#X}").into());
+    }
+    if payload.is_empty() || size as usize != payload.len() {
+        return Err(format!(
+            "Apollo image: header says {size} bytes, file has {}",
+            payload.len()
+        )
+        .into());
+    }
+    if !size.is_multiple_of(4) {
+        return Err("Apollo image: size not a multiple of 4, the watch would never start".into());
+    }
+    if LINK as usize + payload.len() > MAX_END {
+        return Err("Apollo image: too large for the watch".into());
+    }
+    let actual = image_crc(payload);
+    if actual != crc {
+        return Err(format!("Apollo image: CRC {actual:#010X}, header says {crc:#010X}").into());
+    }
+    Ok(())
+}
+
+/// CRC-32C polynomial, MSB first, init 0, no final xor (Apollo image header).
+fn image_crc(data: &[u8]) -> u32 {
+    data.iter().fold(0u32, |crc, &b| {
+        (0..8).fold(crc ^ (u32::from(b) << 24), |c, _| {
+            if c & 0x8000_0000 != 0 {
+                (c << 1) ^ 0x1EDC_6F41
+            } else {
+                c << 1
+            }
+        })
+    })
+}
+
+/// What `dfu-push` may stream for `update_type`: an Apollo image goes without
+/// the .bin file's first 4 bytes, whichever form was given; anything else as is.
+pub fn dfu_push_content(mut bytes: Vec<u8>, update_type: u8) -> Result<Vec<u8>> {
+    if update_type != 1 {
+        return Ok(bytes);
+    }
+    if bytes.len() > 4 && check_apollo_content(&bytes[4..]).is_ok() {
+        bytes.drain(..4);
+    } else {
+        check_apollo_content(&bytes)?;
+    }
+    Ok(bytes)
+}
+
 /// §8.4 firmware OTA. Package layout is `[target:4][content…]` — verified
 /// on Apollo_2.0.55.bin (link addr 0x00012000, Cortex-M vectors at file
 /// 0x40) and the Picture_3.0 set (each .bin carries its own 0x0002XX00
@@ -946,6 +1014,9 @@ pub async fn ota<T: BleTransport>(
     let address: [u8; 4] = bytes[0..4].try_into().unwrap();
     let content = &bytes[4..];
     let update_type = update_type.unwrap_or_else(|| ota_update_type(file_name));
+    if update_type == 1 {
+        check_apollo_content(content)?;
+    }
     let content_crc = watchface::crc16(content);
     let dfu_name = dfu_name_hint(t).await;
 
@@ -1053,7 +1124,7 @@ fn ack_cmd_for(event: &parse::WatchEvent) -> Option<u8> {
         parse::WatchEvent::FindPhone => Some(0xD2),
         parse::WatchEvent::Sos => Some(0xD9),
         parse::WatchEvent::QuickReply(ev) => Some(ev.opcode),
-        // 0xE8 Remote buttons (patched firmware): "no reply needed" per
+        // 0xE8 Remote buttons and raw gestures (patched firmware): "no reply needed" per
         // artificialred.nl — never ack an opcode we haven't seen block.
         _ => None,
     }
@@ -1362,12 +1433,64 @@ mod tests {
         // (sent[0] is the GetWatchId probe for the DFU name.)
         let mut t = MockTransport::new(0);
         let mut pkg = vec![0x00, 0x00, 0x02, 0x05];
-        pkg.extend_from_slice(&[0xAA; 100]);
+        pkg.extend_from_slice(&apollo_content(&[0xAA; 100]));
         ota(&mut t, "Apollo_2.0.55.bin", &pkg, None).await.unwrap();
         let upgrade = [
             0x6F, 0x0E, 0x71, 0x05, 0x00, 0x01, 0x00, 0x00, 0x02, 0x05, 0x8F,
         ];
         assert!(t.sent.iter().any(|f| f == &upgrade), "{:?}", t.sent);
+    }
+
+    /// Header + payload, as in a .bin file after its first 4 bytes.
+    fn apollo_content(payload: &[u8]) -> Vec<u8> {
+        let mut c = Vec::new();
+        c.extend_from_slice(&0x0001_2000u32.to_le_bytes());
+        c.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        c.extend_from_slice(&image_crc(payload).to_le_bytes());
+        c.resize(0x3C, 0);
+        c.extend_from_slice(payload);
+        c
+    }
+
+    #[test]
+    fn apollo_image_is_checked_before_flashing() {
+        // Check value of CRC-32C with these parameters (MSB first, init 0).
+        assert_eq!(image_crc(&[0x01]), 0x1EDC_6F41);
+        let good = apollo_content(&[0xAA; 100]);
+        assert!(check_apollo_content(&good).is_ok());
+
+        let mut bad_crc = good.clone();
+        *bad_crc.last_mut().unwrap() ^= 1;
+        let mut truncated = good.clone();
+        truncated.pop();
+        for bad in [
+            bad_crc,
+            truncated,
+            apollo_content(&[0xAA; 101]), // not a multiple of 4
+            apollo_content(&vec![0; 0x9_0000]),
+            good[0x3C..].to_vec(), // body alone
+            Vec::new(),
+        ] {
+            assert!(check_apollo_content(&bad).is_err());
+            assert!(dfu_push_content(bad, 1).is_err());
+        }
+
+        // dfu-push: the whole file and the stripped one both end up stripped.
+        let mut file = vec![0x00, 0x00, 0x02, 0x05];
+        file.extend_from_slice(&good);
+        assert_eq!(dfu_push_content(file, 1).unwrap(), good);
+        assert_eq!(dfu_push_content(good.clone(), 1).unwrap(), good);
+        // Pictures aren't touched.
+        assert_eq!(dfu_push_content(vec![1, 2, 3], 4).unwrap(), [1, 2, 3]);
+    }
+
+    #[tokio::test]
+    async fn ota_refuses_a_bad_apollo_image_before_sending_anything() {
+        let mut t = MockTransport::new(0);
+        let mut pkg = vec![0x00, 0x00, 0x02, 0x05];
+        pkg.extend_from_slice(&[0xAA; 100]);
+        assert!(ota(&mut t, "Apollo_2.0.55.bin", &pkg, None).await.is_err());
+        assert!(t.sent.is_empty(), "{:?}", t.sent);
     }
 
     #[tokio::test]

@@ -11,6 +11,36 @@
         }
       }
     },
+    "Emptied: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vidée : %@"
+          }
+        }
+      }
+    },
+    "Read from the watch: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lu sur la montre : %@"
+          }
+        }
+      }
+    },
+    "Watch memory" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mémoire de la montre"
+          }
+        }
+      }
+    },
     "—" : {
       "localizations" : {
         "fr" : {
@@ -2009,6 +2039,16 @@
         }
       }
     },
+    "Everything is saved on the iPhone first. The watch is then emptied after each sync." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout est d'abord enregistré sur l'iPhone. La montre est ensuite vidée après chaque synchro."
+          }
+        }
+      }
+    },
     "Experimental: up to 17 events" : {
       "localizations" : {
         "fr" : {
@@ -2379,18 +2419,18 @@
         }
       }
     },
-    "HR every %u min · auto-sync on connect if older than %@" : {
+    "HR every %u min · auto-sync if older than %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "HR every %1$u min · auto-sync on connect if older than %2$@"
+            "value" : "HR every %1$u min · auto-sync if older than %2$@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cardio toutes les %1$u min · synchro auto à la connexion si plus ancienne que %2$@"
+            "value" : "Cardio toutes les %1$u min · synchro auto si plus ancienne que %2$@"
           }
         }
       }
@@ -3243,6 +3283,16 @@
         }
       }
     },
+    "New readings are lost: %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les nouvelles mesures sont perdues : %@."
+          }
+        }
+      }
+    },
     "New reply" : {
       "localizations" : {
         "fr" : {
@@ -3979,12 +4029,12 @@
         }
       }
     },
-    "Records are removed from the watch once synced." : {
+    "Records are removed from the watch once synced. Otherwise its memory fills up and it stops recording." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les enregistrements sont supprimés de la montre une fois synchronisés."
+            "value" : "Les enregistrements sont supprimés de la montre une fois synchronisés. Sinon, sa mémoire se remplit et elle n'enregistre plus rien."
           }
         }
       }
@@ -4741,12 +4791,32 @@
         }
       }
     },
+    "Sync and empty the watch" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchroniser et vider la montre"
+          }
+        }
+      }
+    },
     "Synced %@" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Synchronisé %@"
+          }
+        }
+      }
+    },
+    "Syncing…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisation…"
           }
         }
       }
@@ -5481,6 +5551,16 @@
         }
       }
     },
+    "Watch memory full" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mémoire de la montre pleine"
+          }
+        }
+      }
+    },
     "Watch not connected" : {
       "localizations" : {
         "fr" : {
@@ -5711,12 +5791,182 @@
         }
       }
     },
-    "Only watches running the community “Remote” firmware patch send these buttons (zetime.artificialred.nl). Stock firmware never does." : {
+    "Crown · double click" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Seules les montres équipées du patch firmware communautaire « Remote » envoient ces boutons (zetime.artificialred.nl). Le firmware d’origine ne le fait jamais."
+            "value" : "Couronne · double-clic"
+          }
+        }
+      }
+    },
+    "Send to phone" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer au téléphone"
+          }
+        }
+      }
+    },
+    "Six-button page" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page à six boutons"
+          }
+        }
+      }
+    },
+    "Patched firmware" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Firmware patché"
+          }
+        }
+      }
+    },
+    "this watch does not have the patched firmware, the button keeps its previous function" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cette montre n’a pas le firmware patché, le bouton garde sa fonction précédente"
+          }
+        }
+      }
+    },
+    "Only watches with patched firmware send these. The first five need the “rawbuttons” patch: set a button to “Send to phone” under Physical; the double click is always on. Buttons 1–6 need the community “Remote” patch (zetime.artificialred.nl)." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seules les montres au firmware patché les envoient. Les cinq premiers demandent le patch « rawbuttons » : réglez un bouton sur « Envoyer au téléphone » dans Physique ; le double-clic est toujours actif. Les boutons 1 à 6 demandent le patch communautaire « Remote » (zetime.artificialred.nl)."
+          }
+        }
+      }
+    },
+    "Invalid button setting(s): %@ (buttons 1–4, functions 0–21)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglage(s) de bouton invalide(s) : %@ (boutons 1 à 4, fonctions 0 à 21)"
+          }
+        }
+      }
+    },
+    "Double click" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double-clic"
+          }
+        }
+      }
+    },
+    "%@: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ : %2$@"
+          }
+        }
+      }
+    },
+    "Mode %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mode %@"
+          }
+        }
+      }
+    },
+    "Unknown button(s) in labels: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bouton(s) inconnu(s) dans labels : %@"
+          }
+        }
+      }
+    },
+    "Button reminder on the watch" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rappel des boutons sur la montre"
+          }
+        }
+      }
+    },
+    "When the mode changes, the first %lld times for each, outside do-not-disturb hours" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au changement de mode, les %lld premières fois pour chacun, hors « Ne pas déranger »"
+          }
+        }
+      }
+    },
+    "%lld own target(s)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld cible(s) propre(s)"
+          }
+        }
+      }
+    },
+    "%lld button(s)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld bouton(s)"
+          }
+        }
+      }
+    },
+    "Mac commands" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "commandes Mac"
+          }
+        }
+      }
+    },
+    "music via player" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "musique via le lecteur"
+          }
+        }
+      }
+    },
+    "Default targets" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cibles par défaut"
           }
         }
       }

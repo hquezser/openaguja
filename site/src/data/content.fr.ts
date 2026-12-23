@@ -20,7 +20,7 @@ export const fr: LocaleContent = {
       { label: 'Routage webhook et télémétrie', done: true },
       { label: 'Cadrans personnalisés et mise à jour DFU', done: true },
       { label: 'Outils d’images firmware (openaguja-lab)', done: true },
-      { label: 'IPA v1.1.0 dans les Releases', done: true },
+      { label: 'IPA v1.2.0 dans les Releases', done: true },
       { label: 'Site FR/EN en ligne (GitHub Pages)', done: true },
     ],
     tryTitle: '## Essayer',
@@ -29,6 +29,7 @@ export const fr: LocaleContent = {
     code: 'git clone https://github.com/hquezser/openaguja.git\ncd openaguja\n# puis suivre docs/INSTALL.md',
     logTitle: '## Carnet de bord',
     log: [
+      { date: '2026-12-23', text: 'IPA v1.2.0 publiée dans les Releases — l’app vide la mémoire de la montre après chaque synchro et montre ce qu’il y reste, trois vibrations distinctes pour oui, non et réponse incertaine, et les boutons d’un firmware modifié sont reconnus. Côté openaguja-lab, les images s’envoient maintenant en petits morceaux.' },
       { date: '2026-11-27', text: 'IPA v1.1.0 publiée dans les Releases — corrige la légende des phases de sommeil qui affichait des clés de traduction brutes, et ajoute les heures de coucher/lever dans l’onglet Activité et le détail du jour.' },
       { date: '2026-11-16', text: 'IPA v1.0.0 publiée dans les Releases — non signée, installable via SideStore ou AltStore. Le site passe en FR/EN avec la nouvelle identité visuelle (banner, favicon).' },
       { date: '2026-11-16', text: 'Le site est en ligne. L’app a été validée de bout en bout sur iPhone : connexion, modes de routage, webhook et daemon macOS.' },
@@ -75,7 +76,7 @@ export const fr: LocaleContent = {
         { type: 'h2', text: 'Avancé, mais sans jailbreak' },
         { type: 'p', text: 'Modes de routage (bureau, sport, nomade…), profils JSON importables, journal technique, dump mémoire et outils de maintenance. Le mode développeur masque tout ça pour un usage courant.' },
         { type: 'h2', text: 'Côté firmware' },
-        { type: 'p', text: 'Upload de cadrans personnalisés, lecture des partitions d’images et mise à jour DFU documentée. Les outils qui retouchent les images (icônes du menu, logo de démarrage) vivent dans le dépôt séparé [openaguja-lab](https://github.com/hquezser/openaguja-lab) — sans firmware fourni, à vos risques et périls.' },
+        { type: 'p', text: 'Upload de cadrans personnalisés, lecture des partitions d’images et mise à jour DFU documentée. L’app reconnaît aussi les six boutons à l’écran du firmware modifié par [artificialred.nl](https://zetime.artificialred.nl), sans fournir ce firmware. Les outils qui retouchent les images (icônes du menu, logo de démarrage) vivent dans le dépôt séparé [openaguja-lab](https://github.com/hquezser/openaguja-lab) — sans firmware fourni, à vos risques et périls.' },
         { type: 'notice', text: 'Aucun compte requis, aucun serveur OpenAguja : tout reste entre votre iPhone et votre montre.' },
       ]},
     ]},
@@ -89,7 +90,7 @@ export const fr: LocaleContent = {
         { type: 'h2', id: 'prerequis', text: '01. Les prérequis' },
         { type: 'p', text: 'Un iPhone sous iOS 16 ou plus, une montre ZeTime chargée et le Bluetooth activé. Pour compiler vous-même : macOS, Xcode et un Apple ID (gratuit suffit pour signer sur votre appareil). Le guide complet est dans [docs/INSTALL.md](https://github.com/hquezser/openaguja/blob/main/docs/INSTALL.md) du dépôt.' },
         { type: 'h2', id: 'sideStore', text: '02. SideStore ou AltStore' },
-        { type: 'p', text: 'L’IPA v1.1.0 est disponible dans les [Releases](https://github.com/hquezser/openaguja/releases) du dépôt — non signée : SideStore (recommandé, renouvellement automatique) ou AltStore la signent localement avec votre certificat. Vous pouvez aussi construire l’IPA vous-même. Une fois installée, l’app se met à jour comme n’importe quelle app sideloadée.' },
+        { type: 'p', text: 'L’IPA v1.2.0 est disponible dans les [Releases](https://github.com/hquezser/openaguja/releases) du dépôt — non signée : SideStore (recommandé, renouvellement automatique) ou AltStore la signent localement avec votre certificat. Vous pouvez aussi construire l’IPA vous-même. Une fois installée, l’app se met à jour comme n’importe quelle app sideloadée.' },
         { type: 'h2', id: 'sources', text: '03. Compiler depuis les sources' },
         { type: 'p', text: 'Clonez le dépôt, générez le projet Xcode avec xcodegen, renseignez votre Team ID dans `ios/Config/Local.xcconfig` (modèle fourni), puis build et run vers votre iPhone. Le bundle id par défaut est générique : changez-le si vous cohabitez avec une autre signature.' },
         { type: 'code', label: 'SHELL', code: 'git clone https://github.com/hquezser/openaguja.git\ncd openaguja\ncd ios && xcodegen generate\n# ouvrir OpenAguja.xcodeproj dans Xcode, choisir votre équipe' },
@@ -154,6 +155,17 @@ export const fr: LocaleContent = {
   ],
   articles: [
     {
+      slug: 'memoire-de-la-montre', title: 'Pourquoi la montre avait cessé de compter', date: '2026-12-23',
+      tags: ['Activité', 'Protocole'], readingTime: 3,
+      summary: 'Plus de fréquence cardiaque depuis deux semaines, et aucune erreur nulle part. La mémoire de la montre était pleine, et elle ne le dit à personne.',
+      content: [
+        { title: 'Une panne silencieuse', text: 'La montre répondait, les synchros se terminaient, mais les relevés cardio s’arrêtaient deux semaines plus tôt. La cause : la ZeTime garde ses relevés dans trois mémoires de taille fixe — 409 pour les pas, 1024 pour le sommeil, 1024 pour le cardio. Une fois pleine, une mémoire ignore chaque nouveau relevé, sans prévenir.' },
+        { title: 'Moins de quatre jours', text: 'Avec une mesure cardiaque toutes les cinq minutes, la mémoire cardio se remplit en moins de quatre jours. Et une mémoire pleine rend aussi les synchros interminables : la montre renvoie tout depuis le début, à raison d’environ deux envois par seconde.' },
+        { title: 'Vider, mais seulement après avoir tout reçu', text: 'Depuis la v1.2.0, l’app vide la montre après chaque synchro. Elle attend d’avoir reçu et enregistré chaque relevé, revérifie le compte auprès de la montre, puis efface. L’onglet Activité affiche ce qu’il reste, d’après les chiffres de la montre elle-même. L’option se désactive.' },
+        { title: 'Pour les curieux', text: 'Les opcodes de lecture, de comptage et d’effacement sont décrits dans [PROTOCOL.md](https://github.com/hquezser/openaguja/blob/main/docs/PROTOCOL.md), section « Activity stores ». À retenir si vous écrivez votre propre client : n’envoyez rien d’autre pendant une lecture.' },
+      ],
+    },
+    {
       slug: 'protocole-en-bref', title: 'Le protocole ZeTime en 5 minutes', date: '2026-11-02',
       tags: ['Protocole', 'BLE'], readingTime: 6,
       summary: 'Un service GATT, quatre caractéristiques, une enveloppe de trame et quelques dizaines d’opcodes : l’essentiel de ce qu’il faut savoir avant de toucher à une montre ZeTime.',
@@ -169,7 +181,7 @@ export const fr: LocaleContent = {
       summary: 'Les icônes du menu et le logo de démarrage vivent dans des partitions d’images BGR565. Voici comment les outils d’openaguja-lab les réécrivent proprement, en ne touchant que la zone visée.',
       content: [
         { title: 'Des pixels, pas du code', text: 'Les menus de la montre sont des images brutes dans les partitions Picture_*.bin : 72×72 pixels en BGR565 pour les icônes, 18 frames de 156×34 pour le logo de boot. Pas de compression exotique, pas de conteneur : on peut les réécrire octet par octet.' },
-        { title: 'Vérifier avant de flasher', text: 'Chaque outil compare l’image modifiée à l’originale et refuse d’écrire si un octet hors de la zone cible a changé. Le flash se fait ensuite par tranches de 64 Ko alignées via le DFU propriétaire — jamais l’image entière d’un coup.' },
+        { title: 'Vérifier avant de flasher', text: 'Chaque outil compare l’image modifiée à l’originale et refuse d’écrire si un octet hors de la zone cible a changé. L’envoi se fait ensuite en morceaux de 128 Ko, dans l’ordre, via le DFU propriétaire : si le Bluetooth se coupe, on ne reprend que le morceau en cours.' },
         { title: 'Le lab, pas le firmware', text: 'openaguja-lab fournit les outils mais aucun firmware : vous partez de vos propres dumps, vous assumez les risques, et personne ne vous distribute du code propriétaire. C’est le deal.' },
       ],
     },

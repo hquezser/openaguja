@@ -26,12 +26,14 @@ struct ActivityView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 20) {
+                if !activity.fullStores.isEmpty { fullMemoryCard }
                 stepsCard
                 weekChartCard
                 metricsCard
                 heartCard
                 sleepCard
                 heartRateActions
+                if let memory = activity.memory { memoryCard(memory) }
                 dataCard
             }
             .padding(.horizontal, 16)
@@ -59,6 +61,34 @@ struct ActivityView: View {
             }
         }
         .disabled(!bluetooth.isReady)
+    }
+
+    // MARK: - Watch memory full
+
+    private var fullMemoryCard: some View {
+        let stores = WatchStore.allCases.filter(activity.fullStores.contains).map { $0.label.lowercased() }
+        return ZTCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Watch memory full", systemImage: "exclamationmark.triangle.fill")
+                    .font(.headline).foregroundStyle(ZTColor.warning)
+                Text("New readings are lost: \(ListFormatter.localizedString(byJoining: stores)).")
+                    .font(.subheadline)
+                Text("Everything is saved on the iPhone first. The watch is then emptied after each sync.")
+                    .font(.caption).foregroundStyle(ZTColor.muted)
+                Button {
+                    activity.deleteAfterSync = true
+                    Task { await activity.sync(from: bluetooth) }
+                } label: {
+                    Text(activity.syncing ? "Syncing…" : "Sync and empty the watch")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent).tint(ZTColor.primary)
+                .foregroundStyle(ZTColor.primaryForeground)
+                .disabled(activity.syncing || !bluetooth.isReady)
+            }
+        }
     }
 
     // MARK: - Steps today
@@ -351,6 +381,37 @@ struct ActivityView: View {
         }
     }
 
+    // MARK: - Watch memory
+
+    private func memoryCard(_ memory: WatchMemory) -> some View {
+        ZTCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Watch memory").font(.subheadline.weight(.semibold))
+                ForEach(WatchStore.allCases, id: \.self) { store in
+                    let count = memory.counts[store] ?? 0
+                    VStack(spacing: 4) {
+                        HStack {
+                            Text(store.label)
+                            Spacer()
+                            Text(verbatim: "\(count) / \(store.capacity)").monospacedDigit()
+                        }
+                        .font(.subheadline)
+                        ProgressView(value: Double(min(count, store.capacity)), total: Double(store.capacity))
+                            .tint(count >= store.capacity ? ZTColor.warning : ZTColor.primary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    if let emptied = memory.emptiedAt {
+                        Text("Emptied: \(emptied.formatted(date: .abbreviated, time: .shortened))")
+                    }
+                    Text("Read from the watch: \(memory.readAt.formatted(date: .abbreviated, time: .shortened))")
+                }
+                .font(.caption).foregroundStyle(ZTColor.muted)
+            }
+        }
+    }
+
     // MARK: - Data & sync
 
     private var dataCard: some View {
@@ -359,7 +420,7 @@ struct ActivityView: View {
                 Toggle(isOn: $activity.deleteAfterSync) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Delete from watch after sync").font(.body.weight(.medium))
-                        Text("Records are removed from the watch once synced.")
+                        Text("Records are removed from the watch once synced. Otherwise its memory fills up and it stops recording.")
                             .font(.caption).foregroundStyle(ZTColor.muted)
                     }
                 }

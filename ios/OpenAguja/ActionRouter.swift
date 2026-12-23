@@ -16,14 +16,44 @@ struct RouteMode: Codable, Identifiable, Hashable {
     /// leur cible par défaut (`ActionRouter.defaultTarget`).
     var targets: [String: ActionRouter.Target] = [:]
     var bindings = Bindings()
+    /// What each button does in this mode, in plain words: gesture id
+    /// (`gestures`) → text. Shown in the app, and sent to the watch when
+    /// the mode changes (`ActionRouter.reminderDue`).
+    var labels: [String: String] = [:]
+
+    /// Gestures `labels` can describe, in display order: the numbers of
+    /// the six-button page, then the physical buttons.
+    static let gestures: [(id: String, name: String)] = (1...6).map { ("\($0)", "\($0)") } + [
+        ("crown", String(localized: "Crown")),
+        ("crown_double", String(localized: "Double click")),
+        ("crown_long", String(localized: "Long press")),
+        ("top", String(localized: "Top button")),
+        ("bottom", String(localized: "Bottom button")),
+    ]
+
+    /// Reminder text for the watch. What changes from one mode to another
+    /// comes first: the message list of the watch only shows one line.
+    /// Commas, not line breaks: the watch draws those as a character.
+    func reminder(among modes: [RouteMode]) -> String {
+        let others = modes.filter { $0.id != id && !$0.labels.isEmpty }
+        let known = Self.gestures.filter { labels[$0.id] != nil }
+        let changing = known.filter { gesture in others.contains { $0.labels[gesture.id] != labels[gesture.id] } }
+        let fixed = known.filter { gesture in !changing.contains { $0.id == gesture.id } }
+        return (changing + fixed).map { gesture in
+            let text = labels[gesture.id] ?? ""
+            return gesture.id == gesture.name ? "\(gesture.name) \(text)" : String(localized: "\(gesture.name): \(text)")
+        }.joined(separator: ", ")
+    }
 
     init(id: String, label: String, symbol: String,
-         targets: [String: ActionRouter.Target] = [:], bindings: Bindings = .init()) {
+         targets: [String: ActionRouter.Target] = [:], bindings: Bindings = .init(),
+         labels: [String: String] = [:]) {
         self.id = id
         self.label = label
         self.symbol = symbol
         self.targets = targets
         self.bindings = bindings
+        self.labels = labels
     }
 
     /// `targets` arrive en `{actionId: cible}` — les valeurs sont
@@ -35,6 +65,7 @@ struct RouteMode: Codable, Identifiable, Hashable {
         symbol = try container.decode(String.self, forKey: .symbol)
         targets = try container.decodeTargetMap(forKey: .targets)
         bindings = try container.decodeIfPresent(Bindings.self, forKey: .bindings) ?? .init()
+        labels = try container.decodeIfPresent([String: String].self, forKey: .labels) ?? [:]
     }
 
     /// Effets de bord d'un mode : hooks à l'activation, remap des
@@ -65,6 +96,9 @@ struct RouteMode: Codable, Identifiable, Hashable {
         /// l'activation. Seules les fonctions 4 (musique), 6 (appareil
         /// photo) et 16 (trouver le téléphone) émettent des événements
         /// routables ; les autres agissent localement sur la montre.
+        /// Avec un firmware patché seulement : la 20 (`sendEventFunction`)
+        /// envoie l'appui sans ouvrir d'écran, la 21 (`openRemoteFunction`)
+        /// ouvre la page à six boutons.
         /// JSON : objet à clés texte, ex. `"buttons": {"3": 6, "4": 16}`.
         var buttons: [UInt8: UInt8] = [:]
         /// Les actions musique ignorent la source choisie sur la montre
@@ -238,7 +272,7 @@ final class ActionRouter: ObservableObject {
         .init(id: "call_rejected", label: String(localized: "Call rejected"), symbol: "phone.down.fill", targets: [.webhook, .macDaemon, .shortcut, .ignore]),
         .init(id: "sos", label: "SOS", symbol: "sos", targets: [.webhook, .ringPhone, .macDaemon, .shortcut, .ignore]),
         .init(id: "quick_reply", label: String(localized: "Quick reply"), symbol: "text.bubble.fill", targets: [.webhook, .macDaemon, .shortcut, .ignore]),
-    ] + remoteActions
+    ] + gestureActions + remoteActions
 
     /// Boutons 1-6 de l'app « Remote » ajoutée par le patch firmware
     /// communautaire `page4` (0xE8, zetime.artificialred.nl) — une montre
@@ -249,7 +283,28 @@ final class ActionRouter: ObservableObject {
               symbol: "\(n).circle.fill", targets: [.webhook, .macDaemon, .shortcut, .ignore])
     }
 
-    static func isRemoteAction(_ id: String) -> Bool { id.hasPrefix("remote_") }
+    /// Fonction 0x2E « envoyer l'appui au téléphone » : n'existe qu'avec le
+    /// patch firmware `rawbuttons`, une montre d'origine la refuse.
+    static let sendEventFunction: UInt8 = 20
+
+    /// Fonction 0x2E « ouvrir la page à six boutons » (`remoteActions`)
+    /// depuis le cadran : n'existe qu'avec un firmware qui réunit les
+    /// patchs `rawbuttons` et `page4`, tous les autres la refusent.
+    static let openRemoteFunction: UInt8 = 21
+
+    /// Gestes envoyés directement par ce patch (0xE8, n = 0x11-0x15). Les
+    /// quatre premiers demandent la fonction 20 sur leur bouton ; le
+    /// double-clic est toujours actif. Ids alignés sur `watchActionId`.
+    static let gestureActions: [WatchActionInfo] = [
+        ("button_top", String(localized: "Top button"), "arrow.up.circle"),
+        ("button_bottom", String(localized: "Bottom button"), "arrow.down.circle"),
+        ("crown_click", String(localized: "Crown · short press"), "digitalcrown.press"),
+        ("crown_long", String(localized: "Crown · long press"), "digitalcrown.horizontal.press"),
+        ("crown_double", String(localized: "Crown · double click"), "digitalcrown.press.fill"),
+    ].map { .init(id: $0.0, label: $0.1, symbol: $0.2, targets: [.webhook, .macDaemon, .shortcut, .ignore]) }
+
+    /// Actions que seul un firmware patché peut envoyer.
+    static let patchedActionIds = Set((gestureActions + remoteActions).map(\.id))
 
     @Published private(set) var targets: [String: Target]
     @Published private(set) var shortcuts: [String: String]
@@ -262,6 +317,8 @@ final class ActionRouter: ObservableObject {
     var onActivate: ((RouteMode) -> Void)?
     /// Appelé quand une retouche manuelle fait quitter le mode actif.
     var onDeactivate: (() -> Void)?
+    /// Appelé quand un import change les réglages montre du mode actif.
+    var onActiveModeEdited: (() -> Void)?
     /// Retour haptique « au poignet » (`WristAnswer`) : réussite, puis
     /// échec ou réponse incertaine. Les motifs sont fixes.
     @Published var hapticOnSuccess: Bool {
@@ -270,6 +327,16 @@ final class ActionRouter: ObservableObject {
     @Published var hapticOnFailure: Bool {
         didSet { defaults.set(hapticOnFailure, forKey: Self.hapticFailureKey) }
     }
+    /// Message on the watch when the mode changes, saying what the buttons
+    /// do. Turning it back on starts the count again.
+    @Published var remindsButtons: Bool {
+        didSet {
+            defaults.set(remindsButtons, forKey: Self.remindsKey)
+            if remindsButtons { defaults.removeObject(forKey: Self.remindersSentKey) }
+        }
+    }
+    /// Reminders sent for each mode before the buttons count as known.
+    static let reminderLimit = 5
 
     /// Clés UserDefaults — internes pour `Profile.swift` (export/apply).
     static let targetsKey = "router.targets"
@@ -281,6 +348,8 @@ final class ActionRouter: ObservableObject {
     static let modesKey = "router.modes"
     static let hapticSuccessKey = "router.hapticSuccess"
     static let hapticFailureKey = "router.hapticFailure"
+    static let remindsKey = "router.remindsButtons"
+    static let remindersSentKey = "router.remindersSent"
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -291,6 +360,7 @@ final class ActionRouter: ObservableObject {
         modes = Self.loadModes(from: defaults)
         hapticOnSuccess = defaults.object(forKey: Self.hapticSuccessKey) as? Bool ?? true
         hapticOnFailure = defaults.object(forKey: Self.hapticFailureKey) as? Bool ?? true
+        remindsButtons = defaults.object(forKey: Self.remindsKey) as? Bool ?? true
         activeMode = modes.first { $0.id == defaults.string(forKey: Self.modeKey) }
         // Le mode actif doit refléter sa table : des cibles devenues
         // invalides (ancienne version) retomblent sur les défauts du mode.
@@ -300,6 +370,7 @@ final class ActionRouter: ObservableObject {
     /// Relit tout l'état persisté — après l'application d'un profil
     /// importé (`Profile.apply` écrit les clés directement).
     func reload() {
+        let previous = activeMode
         let saved = defaults.dictionary(forKey: Self.targetsKey) as? [String: String] ?? [:]
         targets = saved.compactMapValues(Target.init(rawValue:))
         shortcuts = defaults.dictionary(forKey: Self.shortcutsKey) as? [String: String] ?? [:]
@@ -308,6 +379,14 @@ final class ActionRouter: ObservableObject {
         if let activeMode { syncTargets(to: activeMode) }
         hapticOnSuccess = defaults.object(forKey: Self.hapticSuccessKey) as? Bool ?? true
         hapticOnFailure = defaults.object(forKey: Self.hapticFailureKey) as? Bool ?? true
+        guard let previous else { return }
+        if let activeMode, activeMode.id == previous.id {
+            guard activeMode.bindings.buttons != previous.bindings.buttons
+                || activeMode.bindings.heartRateMinutes != previous.bindings.heartRateMinutes
+            else { return }
+            defaults.set(activeMode.id, forKey: Self.pendingWatchKey)
+        }
+        onActiveModeEdited?()
     }
 
     private static func loadModes(from defaults: UserDefaults) -> [RouteMode] {
@@ -323,6 +402,9 @@ final class ActionRouter: ObservableObject {
         switch id {
         case "find_phone": return .ringPhone
         case "camera": return .phoneCamera
+        // Toujours actif avec le firmware patché : rien tant que
+        // l'utilisateur ne l'a pas choisi.
+        case "crown_double": return .ignore
         default: return .webhook
         }
     }
@@ -377,6 +459,30 @@ final class ActionRouter: ObservableObject {
     func markPushedToWatch(_ mode: RouteMode) {
         guard defaults.string(forKey: Self.pendingWatchKey) == mode.id else { return }
         defaults.removeObject(forKey: Self.pendingWatchKey)
+    }
+
+    /// Reminders sent for each mode, by text: new labels start from zero.
+    private var remindersSent: [String: [String: Int]] {
+        get { defaults.dictionary(forKey: Self.remindersSentKey) as? [String: [String: Int]] ?? [:] }
+        set { defaults.set(newValue, forKey: Self.remindersSentKey) }
+    }
+
+    /// Reminder still to send for this mode, `nil` once it was sent
+    /// `reminderLimit` times.
+    func reminderDue(for mode: RouteMode) -> String? {
+        let text = mode.reminder(among: modes)
+        guard remindsButtons, !text.isEmpty else { return nil }
+        return remindersSent[mode.id]?[text] ?? 0 < Self.reminderLimit ? text : nil
+    }
+
+    func countReminder(_ text: String, for mode: RouteMode) {
+        remindersSent[mode.id] = [text: (remindersSent[mode.id]?[text] ?? 0) + 1]
+    }
+
+    /// Do-not-disturb hours as the watch applies them, in minutes of the
+    /// day: both ends included, may cross midnight.
+    static func isQuiet(at now: Int, from start: Int, to end: Int) -> Bool {
+        start <= end ? (start...end).contains(now) : now >= start || now <= end
     }
 
     /// Intervalle cardio à envoyer à la montre, `nil` = rien à changer.

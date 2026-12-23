@@ -93,6 +93,10 @@ pub const CMD_SOCIAL_REPLY: u8 = 0xE6;
 pub const CMD_REMOTE_BUTTON: u8 = 0xE8;
 /// Number of buttons on the patched "Remote" app page.
 pub const REMOTE_BUTTON_COUNT: u8 = 6;
+/// 0x2E function id "send the press to the phone" (`0xE8`, n = 0x11–0x15).
+/// Only exists with the `rawbuttons` firmware patch — stock firmware
+/// refuses it.
+pub const BUTTON_FUNCTION_SEND_EVENT: u8 = 20;
 /// 0xD7 — undocumented watch→phone event opcode. Live-observed repeating
 /// `6F D7 71 01 00 00 8F` (payload `[0x00]`); same firmware handler
 /// family as the WATCH_MOVE_* opcodes (0xB6/0xD6, 0xB8/0xD8) — suspected

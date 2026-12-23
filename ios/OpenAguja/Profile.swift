@@ -12,6 +12,10 @@ enum ProfileError: LocalizedError, Equatable {
     case unknownActions([String])
     /// Deux modes partagent le même `id`.
     case duplicateModeIDs([String])
+    /// Bouton hors 1-4 ou fonction hors 0-21 dans un `buttons`.
+    case invalidButtons([String])
+    /// A `labels` key that is not a gesture (`RouteMode.gestures`).
+    case unknownLabels([String])
 
     var errorDescription: String? {
         switch self {
@@ -23,6 +27,10 @@ enum ProfileError: LocalizedError, Equatable {
             return String(localized: "Unknown action(s): \(names.joined(separator: ", "))")
         case .duplicateModeIDs(let ids):
             return String(localized: "Duplicate mode id(s): \(ids.joined(separator: ", "))")
+        case .invalidButtons(let entries):
+            return String(localized: "Invalid button setting(s): \(entries.joined(separator: ", ")) (buttons 1–4, functions 0–21)")
+        case .unknownLabels(let entries):
+            return String(localized: "Unknown button(s) in labels: \(entries.joined(separator: ", "))")
         }
     }
 }
@@ -134,6 +142,17 @@ struct AppProfile: Codable, Equatable {
             check(targets: mode.targets)
         }
         if !badActions.isEmpty { throw ProfileError.unknownActions(badActions.sorted()) }
+        let badButtons = (modes ?? []).flatMap { mode in
+            mode.bindings.buttons
+                .filter { !(1...4).contains($0.key) || $0.value > ActionRouter.openRemoteFunction }
+                .map { "\(mode.id) \($0.key): \($0.value)" }
+        }
+        if !badButtons.isEmpty { throw ProfileError.invalidButtons(badButtons.sorted()) }
+        let gestures = Set(RouteMode.gestures.map(\.id))
+        let badLabels = (modes ?? []).flatMap { mode in
+            mode.labels.keys.filter { !gestures.contains($0) }.map { "\(mode.id) \($0)" }
+        }
+        if !badLabels.isEmpty { throw ProfileError.unknownLabels(badLabels.sorted()) }
         let ids = (modes ?? []).map(\.id)
         let dupes = Set(ids.filter { id in ids.filter { $0 == id }.count > 1 })
         if !dupes.isEmpty { throw ProfileError.duplicateModeIDs(dupes.sorted()) }

@@ -72,6 +72,42 @@ struct ProfileSmoke {
             print("4. cible inconnue refusée : \(error)")
         }
 
+        // 4 bis. Gestes directs routables, et fonctions 20 et 21 dans un mode.
+        let gestures = #"{"version":1,"modes":[{"id":"g","label":"G","symbol":"star","targets":{"button_top":"macDaemon","button_bottom":"webhook","crown_click":"ignore","crown_long":"webhook","crown_double":"webhook"},"bindings":{"buttons":{"2":21,"4":20}}}]}"#.data(using: .utf8)!
+        let gestureMode = try AppProfile.decode(gestures).modes?.first
+        precondition(gestureMode?.bindings.buttons == [2: ActionRouter.openRemoteFunction, 4: ActionRouter.sendEventFunction], "fonctions 20 et 21")
+        precondition(gestureMode?.targets.count == 5, "cinq gestes")
+
+        for buttons in [#"{"1":22}"#, #"{"5":20}"#, #"{"0":4}"#] {
+            let bad = #"{"version":1,"modes":[{"id":"g","label":"G","symbol":"star","targets":{},"bindings":{"buttons":\#(buttons)}}]}"#
+            do {
+                _ = try AppProfile.decode(Data(bad.utf8))
+                fatalError("bouton refusé attendu : \(buttons)")
+            } catch { precondition(error is ProfileError, "\(error)") }
+        }
+
+        // 4 ter. Dump mémoire : la lecture couvre tout, dans l'ordre, et une
+        //    réponse en retard n'a jamais la longueur attendue.
+        for size in Array(1...300) + [0x10000] as [UInt32] {
+            for failEvery in [0, 3] {
+                var plan = MemoryDumpPlan(start: 0x100, end: 0x100 + size)
+                var cursor: UInt32 = 0x100
+                var last: UInt32 = 0
+                var n = 0
+                while cursor < plan.end {
+                    let read = plan.next(cursor: cursor)
+                    n += 1
+                    precondition(read.addr >= plan.start && read.addr <= cursor && read.length <= 0x40
+                        && read.addr + read.length > cursor && read.addr + read.length <= plan.end, "\(size) \(read)")
+                    if size > 0x40 { precondition(read.length != last, "longueur répétée \(size) \(read)") }
+                    last = read.length
+                    if failEvery == 0 || n % failEvery != 0 { cursor = read.addr + read.length }
+                }
+            }
+        }
+        let reply = Data([0x6F, 0xEE, 0x80, 0x02, 0x00, 0xAA, 0xBB, 0x8F])
+        precondition(MemoryDumpPlan.accepts(frame: reply, length: 2) && !MemoryDumpPlan.accepts(frame: reply, length: 3))
+
         // 5. L'export ne contient jamais de jeton.
         let exported = String(decoding: try AppProfile.export().jsonData(), as: UTF8.self)
         assert(!exported.contains("\"token\""), "export sans jeton")
@@ -138,6 +174,21 @@ struct ProfileSmoke {
         router.useAppleMusicForMedia()
         precondition(router.modePendingOnWatch == nil && left == 1, "mode quitté une fois : \(left)")
 
+        // 8 bis. Réimporter le mode actif avec d'autres boutons le remet à
+        //    pousser ; sans changement, rien.
+        router.apply(mode: mode)
+        router.markPushedToWatch(mode)
+        var edited = 0
+        router.onActiveModeEdited = { edited += 1 }
+        router.reload()
+        precondition(edited == 0 && router.modePendingOnWatch == nil, "import identique")
+        var changed = mode
+        changed.bindings.buttons[4] = ActionRouter.sendEventFunction
+        try AppProfile(modes: [changed, other]).apply(to: store)
+        router.reload()
+        precondition(edited == 1 && router.modePendingOnWatch?.bindings.buttons[4] == 20, "import modifié")
+        precondition(router.target(for: "crown_double") == .ignore && router.target(for: "crown_long") == .webhook, "défauts des gestes")
+
         // 9. Cardio : imposé par le mode, puis rendu au choix habituel.
         let send = ActionRouter.heartRateToSend
         precondition(send(5, true, 15, 15) == 5, "activation du mode Sport")
@@ -147,6 +198,43 @@ struct ProfileSmoke {
         precondition(send(nil, true, 15, 15) == nil, "rien à rendre")
         precondition(send(nil, true, 15, nil) == nil, "jamais réglé par l'app")
         print("8-9. mode poussé sur la montre, cardio rendu OK")
+
+        // 10. Button reminder: what changes between modes first, five times
+        //     per mode, again after new labels or when switched back on.
+        let labelled = #"{"version":1,"modes":[{"id":"a","label":"A","symbol":"star","targets":{},"labels":{"6":"Leave","1":"Close","3":"Meet","crown":"Siri"}},{"id":"b","label":"B","symbol":"star","targets":{},"labels":{"1":"Close","3":"TV","6":"Leave"}},{"id":"c","label":"C","symbol":"star","targets":{}}]}"#
+        let named = try AppProfile.decode(Data(labelled.utf8)).modes ?? []
+        let again = try AppProfile.decode(try AppProfile(modes: named).jsonData()).modes
+        precondition(again == named, "labels round trip")
+        router.setModes(named)
+        let first = router.reminderDue(for: named[0]) ?? ""
+        precondition(first.hasPrefix("3 Meet, Crown") && first.hasSuffix("Siri, 1 Close, 6 Leave"), first)
+        precondition(router.reminderDue(for: named[1]) == "3 TV, 1 Close, 6 Leave")
+        precondition(router.reminderDue(for: named[2]) == nil, "nothing to say without labels")
+        for _ in 0..<ActionRouter.reminderLimit {
+            precondition(router.reminderDue(for: named[0]) == first, "due until it was sent five times")
+            router.countReminder(first, for: named[0])
+        }
+        precondition(router.reminderDue(for: named[0]) == nil, "then nothing")
+        precondition(ActionRouter(defaults: store).reminderDue(for: named[0]) == nil, "still nothing after a restart")
+        precondition(router.reminderDue(for: named[1]) != nil, "each mode has its own count")
+        var renamed = named[0]
+        renamed.labels["6"] = "Away"
+        router.setModes([renamed, named[1]])
+        precondition(router.reminderDue(for: renamed) != nil, "new labels start again")
+        router.setModes(named)
+        router.remindsButtons = false
+        precondition(router.reminderDue(for: named[1]) == nil && !ActionRouter(defaults: store).remindsButtons, "switched off, and stays off")
+        router.remindsButtons = true
+        precondition(router.reminderDue(for: named[0]) == first, "switched back on")
+        do {
+            _ = try AppProfile.decode(Data(labelled.replacingOccurrences(of: #""crown""#, with: #""7""#).utf8))
+            fatalError("unknown gesture expected to fail")
+        } catch { precondition(error as? ProfileError == .unknownLabels(["a 7"]), "\(error)") }
+        // Same windows as tried on the emulated watch, its clock at 23:00.
+        for (start, end, quiet) in [(22, 7, true), (12, 14, false), (22, 23, true), (23, 7, true), (8, 8, false)] {
+            precondition(ActionRouter.isQuiet(at: 23 * 60, from: start * 60, to: end * 60) == quiet, "\(start)-\(end)")
+        }
+        print("10. button reminder OK")
 
         // Arguments supplémentaires : chemins de profils à valider
         // (ex. la config personnelle hors dépôt).
