@@ -26,8 +26,12 @@ timeout_secs = 10
 [commands]
 # --- Verrouillage / session macOS ---
 # Astuce : la montre n'a pas d'action « lock » — associe cette commande à
-# l'id d'une action dans la config, ex. : sos = '...CGSession -suspend'
-lock = '/System/Library/CoreServices/Menu Extras/User.menu/Contents/Resources/CGSession -suspend'
+# l'id d'une action dans la config, ex. : remote_5 = "..." au lieu de lock.
+# L'ancien outil CGSession a disparu de macOS. Cette commande appelle une
+# fonction interne du système : elle peut cesser de marcher après une mise à
+# jour, et finit alors en erreur. python3 vient avec les outils de ligne de
+# commande d'Apple (xcode-select --install).
+lock = "/usr/bin/python3 -c 'import ctypes, sys; sys.exit(ctypes.CDLL(\"/System/Library/PrivateFrameworks/login.framework/Versions/Current/login\").SACLockScreenImmediate() != 0)'"
 
 # --- Apple Music / Music.app ---
 play = "osascript -e 'tell application \"Music\" to play'"
