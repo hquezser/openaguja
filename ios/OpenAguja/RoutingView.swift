@@ -433,6 +433,11 @@ struct ActionTargetView: View {
                     Text("The watch trigger takes a photo with the iPhone (saved to the library). iOS forbids it in background: a notification then asks to open the app. Framing: Settings → Phone → Camera.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+            case .chooseMode:
+                Section {
+                    Text("The watch shows a message; reply to it with the mode you want. The modes are added to the quick replies of the watch the first time. Not during do-not-disturb hours: the watch then buzzes twice instead.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             case .ignore:
                 EmptyView()
             }

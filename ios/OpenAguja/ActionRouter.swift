@@ -20,6 +20,15 @@ struct RouteMode: Codable, Identifiable, Hashable {
     /// (`gestures`) → text. Shown in the app, and sent to the watch when
     /// the mode changes (`ActionRouter.reminderDue`).
     var labels: [String: String] = [:]
+    /// Other ways to choose this mode from the watch (`ModeQuestion`).
+    var choices: [ExtraChoice] = []
+
+    /// A choice that also sends an action to the webhook, such as
+    /// "Leaving": close the house, then this mode.
+    struct ExtraChoice: Codable, Hashable {
+        var label: String
+        var webhook: String
+    }
 
     /// Gestures `labels` can describe, in display order: the numbers of
     /// the six-button page, then the physical buttons.
@@ -47,13 +56,14 @@ struct RouteMode: Codable, Identifiable, Hashable {
 
     init(id: String, label: String, symbol: String,
          targets: [String: ActionRouter.Target] = [:], bindings: Bindings = .init(),
-         labels: [String: String] = [:]) {
+         labels: [String: String] = [:], choices: [ExtraChoice] = []) {
         self.id = id
         self.label = label
         self.symbol = symbol
         self.targets = targets
         self.bindings = bindings
         self.labels = labels
+        self.choices = choices
     }
 
     /// `targets` arrive en `{actionId: cible}` — les valeurs sont
@@ -66,6 +76,7 @@ struct RouteMode: Codable, Identifiable, Hashable {
         targets = try container.decodeTargetMap(forKey: .targets)
         bindings = try container.decodeIfPresent(Bindings.self, forKey: .bindings) ?? .init()
         labels = try container.decodeIfPresent([String: String].self, forKey: .labels) ?? [:]
+        choices = try container.decodeIfPresent([ExtraChoice].self, forKey: .choices) ?? []
     }
 
     /// Effets de bord d'un mode : hooks à l'activation, remap des
@@ -233,6 +244,8 @@ final class ActionRouter: ObservableObject {
         /// Micro-daemon HTTP sur le Mac (`openaguja-macd`, même Wi-Fi) :
         /// POST /cmd/<action> avec Bearer — fonctionne app verrouillée.
         case macDaemon
+        /// Asks on the watch which mode to use (`ModeQuestion`).
+        case chooseMode
         case ignore
 
         var id: String { rawValue }
@@ -245,6 +258,7 @@ final class ActionRouter: ObservableObject {
             case .phoneCamera: return "iPhone camera"
             case .shortcut: return "iOS Shortcut"
             case .macDaemon: return String(localized: "Mac (local HTTP)")
+            case .chooseMode: return String(localized: "Choose the mode on the watch")
             case .ignore: return String(localized: "Ignore")
             }
         }
@@ -280,7 +294,7 @@ final class ActionRouter: ObservableObject {
     /// sur `watchActionId` côté Rust.
     static let remoteActions: [WatchActionInfo] = (1...6).map { n in
         .init(id: "remote_\(n)", label: String(localized: "Remote button \(n)"),
-              symbol: "\(n).circle.fill", targets: [.webhook, .macDaemon, .shortcut, .ignore])
+              symbol: "\(n).circle.fill", targets: [.webhook, .macDaemon, .shortcut, .chooseMode, .ignore])
     }
 
     /// Fonction 0x2E « envoyer l'appui au téléphone » : n'existe qu'avec le
@@ -301,7 +315,7 @@ final class ActionRouter: ObservableObject {
         ("crown_click", String(localized: "Crown · short press"), "digitalcrown.press"),
         ("crown_long", String(localized: "Crown · long press"), "digitalcrown.horizontal.press"),
         ("crown_double", String(localized: "Crown · double click"), "digitalcrown.press.fill"),
-    ].map { .init(id: $0.0, label: $0.1, symbol: $0.2, targets: [.webhook, .macDaemon, .shortcut, .ignore]) }
+    ].map { .init(id: $0.0, label: $0.1, symbol: $0.2, targets: [.webhook, .macDaemon, .shortcut, .chooseMode, .ignore]) }
 
     /// Actions que seul un firmware patché peut envoyer.
     static let patchedActionIds = Set((gestureActions + remoteActions).map(\.id))
@@ -524,7 +538,10 @@ final class ActionRouter: ObservableObject {
     /// sans déclencher les hooks (utilisé à l'init et par `apply`).
     private func syncTargets(to mode: RouteMode) {
         for action in Self.actions {
-            targets[action.id] = mode.targets[action.id] ?? Self.defaultTarget(for: action.id)
+            // The button that changes mode does so in every mode, unless
+            // a mode gives it another use.
+            let choosesMode = modes.contains { $0.targets[action.id] == .chooseMode }
+            targets[action.id] = mode.targets[action.id] ?? (choosesMode ? .chooseMode : Self.defaultTarget(for: action.id))
         }
         defaults.set(targets.mapValues(\.rawValue), forKey: Self.targetsKey)
     }

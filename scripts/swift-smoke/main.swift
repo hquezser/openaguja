@@ -90,6 +90,19 @@ check(
     "watchActionId(.quickReply)"
 )
 
+// Reply to the mode question, as sent by the emulated watch (2.0.55).
+do {
+    let reply = try decodeFrame(frame: Data([0x6F, 0xDD, 0x71, 0x17, 0x00] + [UInt8](repeating: 0xFF, count: 10)
+            + [0x93, 0x43] + Array("Quel mode ?".utf8) + [0x8F]))
+    if case .action(let action) = reply, case .quickReply(_, _, let crc, _, let sender, _, _, _) = action {
+        check(sender == "Quel mode ?" && crc == quickReplyCrc(text: "Je pars"), "mode reply -> title and choice")
+    } else {
+        check(false, "mode reply not decoded: \(reply)")
+    }
+} catch {
+    check(false, "mode reply: \(error)")
+}
+
 // decodeFrame : événements 0xD1 caméra et 0xDD réponse rapide.
 do {
     let frame = try decodeFrame(frame: Data([0x6F, 0xD1, 0x71, 0x01, 0x00, 0x00, 0x8F]))

@@ -33,6 +33,7 @@ swiftc -swift-version 5 \
     ios/OpenAguja/EnergyProfile.swift \
     ios/OpenAguja/IntegrationConfig.swift \
     ios/OpenAguja/ActionRouter.swift \
+    ios/OpenAguja/ModeQuestion.swift \
     ios/OpenAguja/Profile.swift \
     ios/OpenAguja/NowPlaying.swift \
     ios/OpenAguja/WeatherService.swift \
@@ -66,6 +67,7 @@ swiftc -swift-version 5 \
     -target "$TARGET" \
     ios/OpenAguja/IntegrationConfig.swift \
     ios/OpenAguja/ActionRouter.swift \
+    ios/OpenAguja/ModeQuestion.swift \
     ios/OpenAguja/Profile.swift \
     ios/OpenAguja/MacDaemonBridge.swift \
     ios/OpenAguja/WristFeedback.swift \

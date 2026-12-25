@@ -164,6 +164,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         if case let .quickReply(_, text, _, _, _, _, _, _) = action, !text.isEmpty {
             replyText = text
         }
+        if case let .quickReply(_, text, crc, _, sender, _, _, _) = action, sender == ModeQuestion.title {
+            chooseMode(text: text, crc: crc)
+            return
+        }
         let mode = router.activeMode
         // Mode « palette » : l'écran musique est une palette de commandes,
         // la source Deezer/NowPlaying est ignorée au profit des cibles.
@@ -214,9 +218,82 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             } else {
                 log.add(.error, "Shortcut “\(router.shortcut(for: id))” skipped: app in background")
             }
+        case .chooseMode:
+            Task { @MainActor in await askMode() }
         case .ignore:
             break
         }
+    }
+
+    private var askingMode = false
+
+    /// Asks on the watch which mode to use; the reply goes through
+    /// `route`. Two short buzzes when the question cannot be shown.
+    ///
+    /// Each read takes the watch about a second, so once the modes are
+    /// known to be among its replies the question leaves first and the
+    /// checks follow. They come first in do-not-disturb hours.
+    @MainActor
+    private func askMode() async {
+        guard !askingMode else { return }
+        askingMode = true
+        defer { askingMode = false }
+        let choices = ModeQuestion.choices(among: router.modes)
+        guard !choices.isEmpty else {
+            log.add(.error, "No mode to choose from: import a profile first")
+            wristHaptic(.no)
+            return
+        }
+        let labels = choices.map(\.label)
+        let defaults = UserDefaults.standard
+        let askFirst = defaults.stringArray(forKey: ModeQuestion.readyKey) == labels && !bluetooth.lastKnownQuiet()
+        if askFirst { sendModeQuestion() }
+        guard await bluetooth.visibleMessageKind(among: [.sms]) != nil else {
+            log.add(.info, "Mode question skipped: the watch hides text messages (do not disturb, or category off)")
+            wristHaptic(.no)
+            return
+        }
+        do {
+            try await bluetooth.ensureQuickReplies(labels)
+            defaults.set(labels, forKey: ModeQuestion.readyKey)
+        } catch {
+            // The question is already on screen: the next one checks first.
+            defaults.removeObject(forKey: ModeQuestion.readyKey)
+            log.add(.error, "Mode question: \(error.localizedDescription)")
+            if !askFirst { wristHaptic(.no) }
+            return
+        }
+        if !askFirst { sendModeQuestion() }
+    }
+
+    private func sendModeQuestion() {
+        let now = router.activeMode?.label ?? String(localized: "none")
+        // Only text messages offer replies.
+        bluetooth.sendNotification(kind: .sms, title: ModeQuestion.title, body: String(localized: "Current mode: \(now)"))
+    }
+
+    /// Reply to the mode question. The mode already active is left alone:
+    /// its Mac commands do not run twice.
+    private func chooseMode(text: String, crc: UInt16?) {
+        guard let choice = ModeQuestion.choices(among: router.modes)
+            .first(where: { $0.label == text || quickReplyCrc(text: $0.label) == crc })
+        else {
+            log.add(.error, "Mode question: “\(text)” is not a mode")
+            wristHaptic(.no)
+            return
+        }
+        // The webhook and the Mac answer with their own buzz.
+        var answered = false
+        if let action = choice.webhook {
+            bridge.send(actionId: action)
+            answered = true
+        }
+        if router.activeMode?.id != choice.mode.id {
+            let bindings = choice.mode.bindings
+            answered = answered || !bindings.onActivate.isEmpty || bindings.timedCommand() != nil
+            router.apply(mode: choice.mode)
+        }
+        if !answered { wristHaptic(.yes) }
     }
 
     /// Activation d'un mode contextuel : exécute ses hooks — commandes
