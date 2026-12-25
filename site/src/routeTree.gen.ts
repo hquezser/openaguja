@@ -15,6 +15,7 @@ import { Route as CreditsRouteImport } from './routes/credits'
 import { Route as FaqRouteImport } from './routes/faq'
 import { Route as FonctionnalitesRouteImport } from './routes/fonctionnalites'
 import { Route as InstallationRouteImport } from './routes/installation'
+import { Route as ProgrammerRouteImport } from './routes/programmer'
 import { Route as ProtocoleRouteImport } from './routes/protocole'
 import { Route as BlogSlugRouteImport } from './routes/blog_.$slug'
 import { Route as EnIndexRouteImport } from './routes/en/index'
@@ -23,6 +24,7 @@ import { Route as EnCreditsRouteImport } from './routes/en/credits'
 import { Route as EnFaqRouteImport } from './routes/en/faq'
 import { Route as EnFeaturesRouteImport } from './routes/en/features'
 import { Route as EnInstallRouteImport } from './routes/en/install'
+import { Route as EnProgramRouteImport } from './routes/en/program'
 import { Route as EnProtocolRouteImport } from './routes/en/protocol'
 import { Route as EnBlogSlugRouteImport } from './routes/en/blog_.$slug'
 
@@ -54,6 +56,11 @@ const FonctionnalitesRoute = FonctionnalitesRouteImport.update({
 const InstallationRoute = InstallationRouteImport.update({
   id: '/installation',
   path: '/installation',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProgrammerRoute = ProgrammerRouteImport.update({
+  id: '/programmer',
+  path: '/programmer',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProtocoleRoute = ProtocoleRouteImport.update({
@@ -96,6 +103,11 @@ const EnInstallRoute = EnInstallRouteImport.update({
   path: '/en/install',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EnProgramRoute = EnProgramRouteImport.update({
+  id: '/en/program',
+  path: '/en/program',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EnProtocolRoute = EnProtocolRouteImport.update({
   id: '/en/protocol',
   path: '/en/protocol',
@@ -114,6 +126,7 @@ export interface FileRoutesByFullPath {
   '/faq': typeof FaqRoute
   '/fonctionnalites': typeof FonctionnalitesRoute
   '/installation': typeof InstallationRoute
+  '/programmer': typeof ProgrammerRoute
   '/protocole': typeof ProtocoleRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/en/blog': typeof EnBlogRoute
@@ -121,6 +134,7 @@ export interface FileRoutesByFullPath {
   '/en/faq': typeof EnFaqRoute
   '/en/features': typeof EnFeaturesRoute
   '/en/install': typeof EnInstallRoute
+  '/en/program': typeof EnProgramRoute
   '/en/protocol': typeof EnProtocolRoute
   '/en/': typeof EnIndexRoute
   '/en/blog/$slug': typeof EnBlogSlugRoute
@@ -132,6 +146,7 @@ export interface FileRoutesByTo {
   '/faq': typeof FaqRoute
   '/fonctionnalites': typeof FonctionnalitesRoute
   '/installation': typeof InstallationRoute
+  '/programmer': typeof ProgrammerRoute
   '/protocole': typeof ProtocoleRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/en/blog': typeof EnBlogRoute
@@ -139,6 +154,7 @@ export interface FileRoutesByTo {
   '/en/faq': typeof EnFaqRoute
   '/en/features': typeof EnFeaturesRoute
   '/en/install': typeof EnInstallRoute
+  '/en/program': typeof EnProgramRoute
   '/en/protocol': typeof EnProtocolRoute
   '/en': typeof EnIndexRoute
   '/en/blog/$slug': typeof EnBlogSlugRoute
@@ -151,6 +167,7 @@ export interface FileRoutesById {
   '/faq': typeof FaqRoute
   '/fonctionnalites': typeof FonctionnalitesRoute
   '/installation': typeof InstallationRoute
+  '/programmer': typeof ProgrammerRoute
   '/protocole': typeof ProtocoleRoute
   '/blog_/$slug': typeof BlogSlugRoute
   '/en/blog': typeof EnBlogRoute
@@ -158,6 +175,7 @@ export interface FileRoutesById {
   '/en/faq': typeof EnFaqRoute
   '/en/features': typeof EnFeaturesRoute
   '/en/install': typeof EnInstallRoute
+  '/en/program': typeof EnProgramRoute
   '/en/protocol': typeof EnProtocolRoute
   '/en/': typeof EnIndexRoute
   '/en/blog_/$slug': typeof EnBlogSlugRoute
@@ -171,6 +189,7 @@ export interface FileRouteTypes {
     | '/faq'
     | '/fonctionnalites'
     | '/installation'
+    | '/programmer'
     | '/protocole'
     | '/blog/$slug'
     | '/en/blog'
@@ -178,6 +197,7 @@ export interface FileRouteTypes {
     | '/en/faq'
     | '/en/features'
     | '/en/install'
+    | '/en/program'
     | '/en/protocol'
     | '/en/'
     | '/en/blog/$slug'
@@ -189,6 +209,7 @@ export interface FileRouteTypes {
     | '/faq'
     | '/fonctionnalites'
     | '/installation'
+    | '/programmer'
     | '/protocole'
     | '/blog/$slug'
     | '/en/blog'
@@ -196,6 +217,7 @@ export interface FileRouteTypes {
     | '/en/faq'
     | '/en/features'
     | '/en/install'
+    | '/en/program'
     | '/en/protocol'
     | '/en'
     | '/en/blog/$slug'
@@ -207,6 +229,7 @@ export interface FileRouteTypes {
     | '/faq'
     | '/fonctionnalites'
     | '/installation'
+    | '/programmer'
     | '/protocole'
     | '/blog_/$slug'
     | '/en/blog'
@@ -214,6 +237,7 @@ export interface FileRouteTypes {
     | '/en/faq'
     | '/en/features'
     | '/en/install'
+    | '/en/program'
     | '/en/protocol'
     | '/en/'
     | '/en/blog_/$slug'
@@ -226,6 +250,7 @@ export interface RootRouteChildren {
   FaqRoute: typeof FaqRoute
   FonctionnalitesRoute: typeof FonctionnalitesRoute
   InstallationRoute: typeof InstallationRoute
+  ProgrammerRoute: typeof ProgrammerRoute
   ProtocoleRoute: typeof ProtocoleRoute
   BlogSlugRoute: typeof BlogSlugRoute
   EnBlogRoute: typeof EnBlogRoute
@@ -233,6 +258,7 @@ export interface RootRouteChildren {
   EnFaqRoute: typeof EnFaqRoute
   EnFeaturesRoute: typeof EnFeaturesRoute
   EnInstallRoute: typeof EnInstallRoute
+  EnProgramRoute: typeof EnProgramRoute
   EnProtocolRoute: typeof EnProtocolRoute
   EnIndexRoute: typeof EnIndexRoute
   EnBlogSlugRoute: typeof EnBlogSlugRoute
@@ -280,6 +306,13 @@ declare module '@tanstack/react-router' {
       path: '/installation'
       fullPath: '/installation'
       preLoaderRoute: typeof InstallationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/programmer': {
+      id: '/programmer'
+      path: '/programmer'
+      fullPath: '/programmer'
+      preLoaderRoute: typeof ProgrammerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/protocole': {
@@ -338,6 +371,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EnInstallRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/en/program': {
+      id: '/en/program'
+      path: '/en/program'
+      fullPath: '/en/program'
+      preLoaderRoute: typeof EnProgramRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/en/protocol': {
       id: '/en/protocol'
       path: '/en/protocol'
@@ -362,6 +402,7 @@ const rootRouteChildren: RootRouteChildren = {
   FaqRoute: FaqRoute,
   FonctionnalitesRoute: FonctionnalitesRoute,
   InstallationRoute: InstallationRoute,
+  ProgrammerRoute: ProgrammerRoute,
   ProtocoleRoute: ProtocoleRoute,
   BlogSlugRoute: BlogSlugRoute,
   EnBlogRoute: EnBlogRoute,
@@ -369,6 +410,7 @@ const rootRouteChildren: RootRouteChildren = {
   EnFaqRoute: EnFaqRoute,
   EnFeaturesRoute: EnFeaturesRoute,
   EnInstallRoute: EnInstallRoute,
+  EnProgramRoute: EnProgramRoute,
   EnProtocolRoute: EnProtocolRoute,
   EnIndexRoute: EnIndexRoute,
   EnBlogSlugRoute: EnBlogSlugRoute,

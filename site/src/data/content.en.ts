@@ -1,3 +1,4 @@
+import { programEn } from './program.en';
 import type { LocaleContent } from './types';
 
 export const en: LocaleContent = {
@@ -9,6 +10,7 @@ export const en: LocaleContent = {
     links: [
       { label: '→ github.com/hquezser/openaguja', href: 'https://github.com/hquezser/openaguja' },
       { label: '→ install', href: '/en/install' },
+      { label: '→ program the watch', href: '/en/program' },
       { label: '→ read the protocol notes', href: '/en/protocol' },
       { label: '→ faq', href: '/en/faq' },
     ],
@@ -45,6 +47,7 @@ export const en: LocaleContent = {
   ui: {
     nav: [
       { to: '/en', label: 'Home' }, { to: '/en/features', label: 'Features' },
+      { to: '/en/program', label: 'Program' },
       { to: '/en/install', label: 'Install' }, { to: '/en/protocol', label: 'Protocol' },
       { to: '/en/blog', label: 'Blog' }, { to: '/en/faq', label: 'FAQ' }, { to: '/en/credits', label: 'Credits & License' },
     ],
@@ -72,14 +75,16 @@ export const en: LocaleContent = {
         { type: 'h2', text: 'Everyday use' },
         { type: 'p', text: 'Direct Bluetooth LE pairing, time and date sync, category-filtered notifications, alarms, reminders and quick replies. Watch actions — music, calls, “find my phone”, SOS — are routed to targets of your choice: a webhook, a daemon on your Mac, a shortcut, or just the iPhone.' },
         { type: 'h2', text: 'Activity & health' },
-        { type: 'h2', text: 'Steps, sleep and heart rate read during syncs, month calendar, weather and music synced. A developer mode exposes raw telemetry and history.' },
+        { type: 'p', text: 'Steps, sleep and heart rate read during syncs, month calendar, weather and music synced. A developer mode exposes raw telemetry and history.' },
         { type: 'h2', text: 'Advanced, no jailbreak needed' },
         { type: 'p', text: 'Routing modes (desk, sport, nomad…), importable JSON profiles, technical log, memory dump and maintenance tools. Developer mode hides all of that for everyday use.' },
+        { type: 'p', text: 'The details, with examples to copy, are in [Program the watch](/en/program).' },
         { type: 'h2', text: 'Firmware side' },
         { type: 'p', text: 'Custom watchface upload, image partition reading and documented DFU updates. The app also understands the six on-screen buttons of the firmware modified by [artificialred.nl](https://zetime.artificialred.nl), without shipping that firmware. The tools that retouch images (menu icons, boot logo) live in the separate [openaguja-lab](https://github.com/hquezser/openaguja-lab) repo — no firmware shipped, at your own risk.' },
         { type: 'notice', text: 'No account required, no OpenAguja server: everything stays between your iPhone and your watch.' },
       ]},
     ]},
+    program: programEn,
     install: { sections: [
       { kind: 'intro', label: 'GETTING STARTED', title: 'Installation', text: 'Three paths: the ready IPA in Releases, a SideStore/AltStore sideload, or an Xcode build from source.' },
       { kind: 'columns', toc: [
@@ -232,6 +237,7 @@ export const en: LocaleContent = {
   meta: {
     home: { title: 'OpenAguja — a free companion for hybrid watches', description: 'OpenAguja: iOS app, CLI and open protocol for MyKronoz ZeTime hybrid watches. AGPL-3.0, no cloud.' },
     features: { title: 'Features — OpenAguja', description: 'Explore what the OpenAguja project can do: Bluetooth LE, notifications and an open protocol.' },
+    program: { title: 'Program the watch — OpenAguja', description: 'Gestures, modes, webhook, Mac commands and vibrations: everything you can program on a ZeTime watch with OpenAguja, with examples.' },
     install: { title: 'Installation — OpenAguja', description: 'Steps to prepare your environment and install the OpenAguja project.' },
     protocol: { title: 'BLE protocol — OpenAguja', description: 'An introduction to the Bluetooth Low Energy exchanges of a ZeTime hybrid watch.' },
     blog: { title: 'Project journal — OpenAguja', description: 'Articles and exploration notes on hybrid watches, Bluetooth and open source.' },

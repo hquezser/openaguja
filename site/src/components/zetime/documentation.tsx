@@ -6,7 +6,7 @@ import { renderInline } from './inline';
 import { getContent } from '@/data/i18n';
 import type { Block, Locale, Section, TocItem } from '@/data/types';
 
-export type PageKey = 'features' | 'install' | 'protocol' | 'blog' | 'faq' | 'credits';
+export type PageKey = 'features' | 'program' | 'install' | 'protocol' | 'blog' | 'faq' | 'credits';
 
 const FEATURE_ICONS = [Bluetooth, Bell, Code2];
 const ARTICLE_ICONS = [Watch, Radio, Code2];
