@@ -5891,6 +5891,56 @@
         }
       }
     },
+    "Which mode?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quel mode ?"
+          }
+        }
+      }
+    },
+    "Current mode: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mode actuel : %@"
+          }
+        }
+      }
+    },
+    "Choose the mode on the watch" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir le mode sur la montre"
+          }
+        }
+      }
+    },
+    "Not enough room for the modes in the quick replies of the watch (10 at most)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas assez de place pour les modes dans les réponses rapides de la montre (10 au maximum)"
+          }
+        }
+      }
+    },
+    "The watch shows a message; reply to it with the mode you want. The modes are added to the quick replies of the watch the first time. Not during do-not-disturb hours: the watch then buzzes twice instead." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La montre affiche un message : réponds avec le mode voulu. Les modes sont ajoutés aux réponses rapides de la montre la première fois. Pas pendant « Ne pas déranger » : la montre vibre alors deux fois."
+          }
+        }
+      }
+    },
     "Unknown button(s) in labels: %@" : {
       "localizations" : {
         "fr" : {

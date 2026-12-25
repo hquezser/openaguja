@@ -865,7 +865,7 @@ final class ZeTimeBluetoothManager: NSObject, ObservableObject {
 
     /// Cache CRC → texte des réponses rapides, pour résoudre le preset
     /// choisi sur la montre (0xDA/0xDB) sans requête à chaque événement.
-    private var quickReplyCache: [UInt16: String] = [:]
+    var quickReplyCache: [UInt16: String] = [:]
     private var quickReplyCacheDate: Date?
 
     @MainActor

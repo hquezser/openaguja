@@ -22,6 +22,14 @@ Everything configurable from the iOS app UI (French):
   them under the active mode. The watch gets them as a message the first
   five times each mode is chosen, what differs from the other modes
   first; not during do-not-disturb, when the watch would hide it.
+- **Mode chosen on the watch**: route a Remote button (or a gesture of
+  the `rawbuttons` patch) to `chooseMode`. The watch gets a text message,
+  and replying to it with the name of a mode switches to that mode. The
+  names are added first in the quick replies of the watch, next to its
+  six built-in phrases; yours are never removed. A mode can add entries
+  with `"choices": [{"label": "Leaving", "webhook": "remote_6"}]`: the
+  action goes to the webhook, then the mode changes. During
+  do-not-disturb, or with text messages off, the watch buzzes twice.
 - **Profiles** (Réglages → Profil): export/import the whole
   configuration (webhook URLs/headers/name, macd URL, routing, modes)
   as JSON — tokens are never exported. See

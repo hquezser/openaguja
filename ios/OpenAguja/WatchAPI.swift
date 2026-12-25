@@ -35,8 +35,11 @@ extension ZeTimeBluetoothManager {
     /// Category under which a message shows on the watch right now, `nil`
     /// if none does. The watch answers OK but shows nothing during
     /// do-not-disturb, or when the category of the message is off.
+    /// `kinds`: accepted categories, the preferred one first.
     @MainActor
-    func visibleMessageKind(now: Date = Date()) async -> NotificationKind? {
+    func visibleMessageKind(
+        among kinds: [NotificationKind] = [.social, .sms, .email], now: Date = Date()
+    ) async -> NotificationKind? {
         if case .doNotDisturb(true, let start, let end)? = try? await readSetting(.doNotDisturb) {
             let time = Calendar.current.dateComponents([.hour, .minute], from: now)
             if ActionRouter.isQuiet(at: (time.hour ?? 0) * 60 + (time.minute ?? 0),
@@ -44,8 +47,8 @@ extension ZeTimeBluetoothManager {
                                     to: Int(end.hour) * 60 + Int(end.minute)) { return nil }
         }
         guard case .notificationSwitches(_, _, let sms, let social, let email, _)?
-            = try? await readSetting(.notificationSwitches) else { return .social }
-        return social ? .social : sms ? .sms : email ? .email : nil
+            = try? await readSetting(.notificationSwitches) else { return kinds.first }
+        return kinds.first { ($0 == .social && social) || ($0 == .sms && sms) || ($0 == .email && email) }
     }
 
     @MainActor
@@ -163,6 +166,38 @@ extension ZeTimeBluetoothManager {
             throw WatchError.invalid("Replies: \(collected.payloads.count) received of \(meta.crcs.count)")
         }
         return collected.payloads.compactMap { try? parseQuickReply(payload: $0) }.sorted { $0.index < $1.index }
+    }
+
+    /// Puts `texts` among the quick replies of the watch, first in the
+    /// list, and leaves those of the wearer alone. Writes only what is
+    /// missing: each edit rewrites the flash of the watch.
+    @MainActor
+    func ensureQuickReplies(_ texts: [String], defaults: UserDefaults = .standard) async throws {
+        let label = String(localized: "Quick replies")
+        let wanted = Dictionary(texts.map { (quickReplyCrc(text: $0), $0) }, uniquingKeysWith: { first, _ in first })
+        let current = try parseQuickReplyMeta(payload: await request(.getQuickReplies, label: label)).crcs
+        var owned = Set((defaults.array(forKey: ModeQuestion.ownedKey) as? [Int] ?? []).map { UInt16(truncatingIfNeeded: $0) })
+        guard let edits = ModeQuestion.edits(current: current, wanted: texts.map { quickReplyCrc(text: $0) }, owned: owned) else {
+            throw WatchError.invalid(String(localized: "Not enough room for the modes in the quick replies of the watch (10 at most)"))
+        }
+        if edits != .init(), !current.isEmpty {
+            // Kept in the log, in case one had to be typed again.
+            let before = try await readQuickReplies()
+            log.add(.info, "Quick replies before the change: \(before.map(\.text).joined(separator: " | "))")
+        }
+        for crc in edits.delete {
+            try await perform(.deleteQuickReply(crc: crc), label: label)
+            owned.remove(crc)
+            defaults.set(owned.map(Int.init), forKey: ModeQuestion.ownedKey)
+        }
+        for insertion in edits.insert {
+            guard let text = wanted[insertion.crc] else { continue }
+            try await perform(.insertQuickReply(index: UInt8(insertion.slot), text: text), label: label)
+            owned.insert(insertion.crc)
+            defaults.set(owned.map(Int.init), forKey: ModeQuestion.ownedKey)
+        }
+        // Spares a round trip when the reply comes back.
+        quickReplyCache.merge(wanted) { $1 }
     }
 
     /// Objectifs quotidiens relus sur la montre (0x50) — 5 valeurs.

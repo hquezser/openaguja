@@ -236,6 +236,26 @@ struct ProfileSmoke {
         }
         print("10. button reminder OK")
 
+        // 11. Mode chosen by replying on the watch.
+        let asked = #"{"version":1,"modes":[{"id":"a","label":"Desk","symbol":"star","targets":{"remote_6":"chooseMode"}},{"id":"b","label":"Out","symbol":"star","targets":{},"choices":[{"label":"Leaving","webhook":"remote_6"},{"label":"Desk","webhook":"x"}]}]}"#
+        let askable = try AppProfile.decode(Data(asked.utf8)).modes ?? []
+        let askedAgain = try AppProfile.decode(try AppProfile(modes: askable).jsonData()).modes
+        precondition(askedAgain == askable, "choices round trip")
+        let choices = ModeQuestion.choices(among: askable)
+        precondition(choices.map(\.label) == ["Desk", "Out", "Leaving"] && choices.map(\.mode.id) == ["a", "b", "b"], "\(choices)")
+        precondition(choices.map(\.webhook) == [nil, nil, "remote_6"], "a mode wins over a choice of the same name")
+        typealias Edits = ModeQuestion.Edits
+        func edits(_ current: [UInt16], _ wanted: [UInt16], _ owned: Set<UInt16> = []) -> Edits? {
+            ModeQuestion.edits(current: current, wanted: wanted, owned: owned)
+        }
+        precondition(edits([], [1, 2]) == Edits(insert: [.init(slot: 1, crc: 1), .init(slot: 2, crc: 2)]))
+        precondition(edits([8, 9], [1, 2]) == Edits(insert: [.init(slot: 1, crc: 1), .init(slot: 2, crc: 2)]), "before those of the wearer")
+        precondition(edits([9, 2, 1], [1, 2]) == Edits(), "no rewrite for the order")
+        precondition(edits([1, 3, 9], [1, 2], [1, 3]) == Edits(delete: [3], insert: [.init(slot: 2, crc: 2)]), "a renamed mode is replaced")
+        precondition(edits([1, 3, 9], [1, 2]) == Edits(insert: [.init(slot: 2, crc: 2)]), "a reply of the wearer stays")
+        precondition(edits(Array(11...18), [1, 2]) != nil && edits(Array(11...19), [1, 2]) == nil, "never drops a reply")
+        print("11. mode question OK")
+
         // Arguments supplémentaires : chemins de profils à valider
         // (ex. la config personnelle hors dépôt).
         for path in CommandLine.arguments.dropFirst() {

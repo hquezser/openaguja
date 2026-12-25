@@ -285,6 +285,10 @@ the app logs raw bytes.
   reply_id = stored reply → `FF×10 + crc16 LE`; emoji pick → literal
   UTF-8 + `0xFF` pad; empty list → `FF×8 00 01 FF FF` (list-request
   marker). The watch re-emits the event until the generic ack arrives.
+  On the watch (emulated 2.0.55): touch the message, then the text icon
+  at the lower left, turn the crown, touch the top line. Replies come
+  before the six built-in phrases. Inserting a text twice stores it
+  twice; an 11th insert at slot 11 is refused (status 1).
 - `0xDE` = `[index][utf16le content]`.
 - `0xE6` = social/notification selection: bytes 0-7 emoji face (to first
   `0xFF`), byte 8 language, 9 command, 10-11 preset CRC LE (`0xFFFF` =
