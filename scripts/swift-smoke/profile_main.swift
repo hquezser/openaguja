@@ -244,6 +244,10 @@ struct ProfileSmoke {
         let choices = ModeQuestion.choices(among: askable)
         precondition(choices.map(\.label) == ["Desk", "Out", "Leaving"] && choices.map(\.mode.id) == ["a", "b", "b"], "\(choices)")
         precondition(choices.map(\.webhook) == [nil, nil, "remote_6"], "a mode wins over a choice of the same name")
+        router.setModes(askable)
+        router.apply(mode: askable[1])
+        precondition(router.target(for: "remote_6") == .chooseMode, "the mode button works in a mode that says nothing about it")
+        precondition(router.target(for: "remote_5") == .webhook, "the others keep their default")
         typealias Edits = ModeQuestion.Edits
         func edits(_ current: [UInt16], _ wanted: [UInt16], _ owned: Set<UInt16> = []) -> Edits? {
             ModeQuestion.edits(current: current, wanted: wanted, owned: owned)

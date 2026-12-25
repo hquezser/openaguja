@@ -13,6 +13,8 @@ enum ModeQuestion {
 
     /// CRCs of the replies this app added, the only ones it removes.
     static let ownedKey = "modeQuestion.ownedReplies"
+    /// Labels last seen among the replies of the watch.
+    static let readyKey = "modeQuestion.readyLabels"
 
     struct Choice: Equatable {
         var label: String

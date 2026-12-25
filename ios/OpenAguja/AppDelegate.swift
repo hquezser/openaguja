@@ -229,6 +229,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     /// Asks on the watch which mode to use; the reply goes through
     /// `route`. Two short buzzes when the question cannot be shown.
+    ///
+    /// Each read takes the watch about a second, so once the modes are
+    /// known to be among its replies the question leaves first and the
+    /// checks follow. They come first in do-not-disturb hours.
     @MainActor
     private func askMode() async {
         guard !askingMode else { return }
@@ -240,21 +244,32 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             wristHaptic(.no)
             return
         }
-        // Only text messages offer replies.
-        guard let kind = await bluetooth.visibleMessageKind(among: [.sms]) else {
+        let labels = choices.map(\.label)
+        let defaults = UserDefaults.standard
+        let askFirst = defaults.stringArray(forKey: ModeQuestion.readyKey) == labels && !bluetooth.lastKnownQuiet()
+        if askFirst { sendModeQuestion() }
+        guard await bluetooth.visibleMessageKind(among: [.sms]) != nil else {
             log.add(.info, "Mode question skipped: the watch hides text messages (do not disturb, or category off)")
             wristHaptic(.no)
             return
         }
         do {
-            try await bluetooth.ensureQuickReplies(choices.map(\.label))
+            try await bluetooth.ensureQuickReplies(labels)
+            defaults.set(labels, forKey: ModeQuestion.readyKey)
         } catch {
+            // The question is already on screen: the next one checks first.
+            defaults.removeObject(forKey: ModeQuestion.readyKey)
             log.add(.error, "Mode question: \(error.localizedDescription)")
-            wristHaptic(.no)
+            if !askFirst { wristHaptic(.no) }
             return
         }
+        if !askFirst { sendModeQuestion() }
+    }
+
+    private func sendModeQuestion() {
         let now = router.activeMode?.label ?? String(localized: "none")
-        bluetooth.sendNotification(kind: kind, title: ModeQuestion.title, body: String(localized: "Current mode: \(now)"))
+        // Only text messages offer replies.
+        bluetooth.sendNotification(kind: .sms, title: ModeQuestion.title, body: String(localized: "Current mode: \(now)"))
     }
 
     /// Reply to the mode question. The mode already active is left alone:

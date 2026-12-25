@@ -32,6 +32,16 @@ extension ZeTimeBluetoothManager {
         return values
     }
 
+    /// Do-not-disturb hours at `now`, from the last reading: asks nothing
+    /// to the watch. False when it was never read.
+    func lastKnownQuiet(now: Date = Date()) -> Bool {
+        guard case .doNotDisturb(true, let start, let end)? = lastDoNotDisturb else { return false }
+        let time = Calendar.current.dateComponents([.hour, .minute], from: now)
+        return ActionRouter.isQuiet(at: (time.hour ?? 0) * 60 + (time.minute ?? 0),
+                                    from: Int(start.hour) * 60 + Int(start.minute),
+                                    to: Int(end.hour) * 60 + Int(end.minute))
+    }
+
     /// Category under which a message shows on the watch right now, `nil`
     /// if none does. The watch answers OK but shows nothing during
     /// do-not-disturb, or when the category of the message is off.
@@ -40,12 +50,8 @@ extension ZeTimeBluetoothManager {
     func visibleMessageKind(
         among kinds: [NotificationKind] = [.social, .sms, .email], now: Date = Date()
     ) async -> NotificationKind? {
-        if case .doNotDisturb(true, let start, let end)? = try? await readSetting(.doNotDisturb) {
-            let time = Calendar.current.dateComponents([.hour, .minute], from: now)
-            if ActionRouter.isQuiet(at: (time.hour ?? 0) * 60 + (time.minute ?? 0),
-                                    from: Int(start.hour) * 60 + Int(start.minute),
-                                    to: Int(end.hour) * 60 + Int(end.minute)) { return nil }
-        }
+        if let setting = try? await readSetting(.doNotDisturb) { lastDoNotDisturb = setting }
+        if lastKnownQuiet(now: now) { return nil }
         guard case .notificationSwitches(_, _, let sms, let social, let email, _)?
             = try? await readSetting(.notificationSwitches) else { return kinds.first }
         return kinds.first { ($0 == .social && social) || ($0 == .sms && sms) || ($0 == .email && email) }

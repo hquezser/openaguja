@@ -24,7 +24,9 @@ Everything configurable from the iOS app UI (French):
   first; not during do-not-disturb, when the watch would hide it.
 - **Mode chosen on the watch**: route a Remote button (or a gesture of
   the `rawbuttons` patch) to `chooseMode`. The watch gets a text message,
-  and replying to it with the name of a mode switches to that mode. The
+  and replying to it with the name of a mode switches to that mode. A
+  button set to `chooseMode` in one mode keeps that use in every mode that
+  does not give it another one. The
   names are added first in the quick replies of the watch, next to its
   six built-in phrases; yours are never removed. A mode can add entries
   with `"choices": [{"label": "Leaving", "webhook": "remote_6"}]`: the

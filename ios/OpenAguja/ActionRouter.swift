@@ -538,7 +538,10 @@ final class ActionRouter: ObservableObject {
     /// sans déclencher les hooks (utilisé à l'init et par `apply`).
     private func syncTargets(to mode: RouteMode) {
         for action in Self.actions {
-            targets[action.id] = mode.targets[action.id] ?? Self.defaultTarget(for: action.id)
+            // The button that changes mode does so in every mode, unless
+            // a mode gives it another use.
+            let choosesMode = modes.contains { $0.targets[action.id] == .chooseMode }
+            targets[action.id] = mode.targets[action.id] ?? (choosesMode ? .chooseMode : Self.defaultTarget(for: action.id))
         }
         defaults.set(targets.mapValues(\.rawValue), forKey: Self.targetsKey)
     }

@@ -863,6 +863,9 @@ final class ZeTimeBluetoothManager: NSObject, ObservableObject {
         actionHandler?(id, action)
     }
 
+    /// Last do-not-disturb setting read (`lastKnownQuiet`).
+    var lastDoNotDisturb: SettingValue?
+
     /// Cache CRC → texte des réponses rapides, pour résoudre le preset
     /// choisi sur la montre (0xDA/0xDB) sans requête à chaque événement.
     var quickReplyCache: [UInt16: String] = [:]
@@ -873,7 +876,7 @@ final class ZeTimeBluetoothManager: NSObject, ObservableObject {
         if let hit = quickReplyCache[crc] { return hit }
         if quickReplyCacheDate.map({ Date().timeIntervalSince($0) > 300 }) ?? true {
             if let replies = try? await readQuickReplies() {
-                quickReplyCache = Dictionary(uniqueKeysWithValues: replies.map { ($0.crc, $0.text) })
+                quickReplyCache = Dictionary(replies.map { ($0.crc, $0.text) }) { $1 }
                 quickReplyCacheDate = Date()
             }
         }
