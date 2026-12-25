@@ -1,3 +1,4 @@
+import { programFr } from './program.fr';
 import type { LocaleContent } from './types';
 
 export const fr: LocaleContent = {
@@ -9,6 +10,7 @@ export const fr: LocaleContent = {
     links: [
       { label: '→ github.com/hquezser/openaguja', href: 'https://github.com/hquezser/openaguja' },
       { label: '→ installer', href: '/installation' },
+      { label: '→ programmer la montre', href: '/programmer' },
       { label: '→ lire les notes protocole', href: '/protocole' },
       { label: '→ faq', href: '/faq' },
     ],
@@ -45,6 +47,7 @@ export const fr: LocaleContent = {
   ui: {
     nav: [
       { to: '/', label: 'Accueil' }, { to: '/fonctionnalites', label: 'Fonctionnalités' },
+      { to: '/programmer', label: 'Programmer' },
       { to: '/installation', label: 'Installation' }, { to: '/protocole', label: 'Protocole' },
       { to: '/blog', label: 'Blog' }, { to: '/faq', label: 'FAQ' }, { to: '/credits', label: 'Crédits & Licence' },
     ],
@@ -75,11 +78,13 @@ export const fr: LocaleContent = {
         { type: 'p', text: 'Pas, sommeil et fréquence cardiaque lus pendant les synchros, calendrier du mois, météo et musique synchronisés. Un mode développeur donne accès à la télémétrie brute et à l’historique.' },
         { type: 'h2', text: 'Avancé, mais sans jailbreak' },
         { type: 'p', text: 'Modes de routage (bureau, sport, nomade…), profils JSON importables, journal technique, dump mémoire et outils de maintenance. Le mode développeur masque tout ça pour un usage courant.' },
+        { type: 'p', text: 'Le détail, avec des exemples à copier, est dans [Programmer la montre](/programmer).' },
         { type: 'h2', text: 'Côté firmware' },
         { type: 'p', text: 'Upload de cadrans personnalisés, lecture des partitions d’images et mise à jour DFU documentée. L’app reconnaît aussi les six boutons à l’écran du firmware modifié par [artificialred.nl](https://zetime.artificialred.nl), sans fournir ce firmware. Les outils qui retouchent les images (icônes du menu, logo de démarrage) vivent dans le dépôt séparé [openaguja-lab](https://github.com/hquezser/openaguja-lab) — sans firmware fourni, à vos risques et périls.' },
         { type: 'notice', text: 'Aucun compte requis, aucun serveur OpenAguja : tout reste entre votre iPhone et votre montre.' },
       ]},
     ]},
+    program: programFr,
     install: { sections: [
       { kind: 'intro', label: 'PREMIERS PAS', title: 'Installation', text: 'Trois chemins : l’IPA toute faite dans les Releases, un sideload via SideStore/AltStore, ou le build Xcode depuis les sources.' },
       { kind: 'columns', toc: [
@@ -232,6 +237,7 @@ export const fr: LocaleContent = {
   meta: {
     home: { title: 'OpenAguja — un compagnon libre pour montres hybrides', description: 'OpenAguja : application iOS, CLI et protocole ouvert pour les montres hybrides MyKronoz ZeTime. AGPL-3.0, sans cloud.' },
     features: { title: 'Fonctionnalités — OpenAguja', description: 'Explorez les possibilités du projet OpenAguja : Bluetooth LE, notifications et protocole ouvert.' },
+    program: { title: 'Programmer la montre — OpenAguja', description: 'Gestes, modes, webhook, commandes Mac et vibrations : tout ce qui se programme sur une montre ZeTime avec OpenAguja, exemples à l’appui.' },
     install: { title: 'Installation — OpenAguja', description: 'Les étapes pour préparer votre environnement et installer le projet OpenAguja.' },
     protocol: { title: 'Protocole BLE — OpenAguja', description: 'Une introduction aux échanges Bluetooth Low Energy d’une montre hybride ZeTime.' },
     blog: { title: 'Journal du projet — OpenAguja', description: 'Articles et notes d’exploration sur les montres hybrides, Bluetooth et l’open-source.' },

@@ -30,12 +30,13 @@ GitHub Pages du dépôt `hquezser/openaguja`, servi sous `/openaguja/` :
 Site bilingue FR/EN :
 
 - `src/data/content.fr.ts` / `content.en.ts` — tout le contenu
-  éditorial (pages, articles de blog, FAQ) pour chaque locale.
+  éditorial (pages, articles de blog, FAQ) pour chaque locale. La page
+  « Programmer la montre » est dans `program.fr.ts` / `program.en.ts`.
 - `src/data/types.ts` — types partagés (`Article`, sections, pages…).
 - `src/data/i18n.ts` — accès au contenu de la locale courante.
-- Routes FR à la racine (`/`, `/fonctionnalites`, `/installation`,
+- Routes FR à la racine (`/`, `/fonctionnalites`, `/programmer`, `/installation`,
   `/protocole`, `/blog`, `/faq`, `/credits`) ; miroir anglais sous
-  `/en/*` (`/en`, `/en/features`, `/en/install`, `/en/protocol`,
+  `/en/*` (`/en`, `/en/features`, `/en/program`, `/en/install`, `/en/protocol`,
   `/en/blog`, `/en/faq`, `/en/credits`).
 
 **Articles de blog** : ajouter une entrée dans `articles` des DEUX

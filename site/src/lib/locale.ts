@@ -9,6 +9,7 @@ export function localeOfPath(pathname: string): Locale {
 const ROUTE_MAP: Record<string, { fr: string; en: string }> = {
   '/': { fr: '/', en: '/en' },
   '/fonctionnalites': { fr: '/fonctionnalites', en: '/en/features' },
+  '/programmer': { fr: '/programmer', en: '/en/program' },
   '/installation': { fr: '/installation', en: '/en/install' },
   '/protocole': { fr: '/protocole', en: '/en/protocol' },
   '/blog': { fr: '/blog', en: '/en/blog' },
@@ -35,6 +36,8 @@ export function pathForLocale(pathname: string, target: Locale): string {
     return target === 'en' ? '/en/blog' : '/blog';
   }
 
-  const mapped = ROUTE_MAP[base] ?? { fr: '/', en: '/en' };
+  // The map is keyed by French path: from English, search by value.
+  const mapped = (current === 'en' ? Object.values(ROUTE_MAP).find((r) => r.en === `/en${base}`) : ROUTE_MAP[base])
+    ?? { fr: '/', en: '/en' };
   return target === 'en' ? mapped.en : mapped.fr;
 }

@@ -6,7 +6,8 @@ in the app" to "build your own".
 
 ## Level 0 — in the app (no code)
 
-Everything configurable from the iOS app UI (French):
+Everything configurable from the iOS app (menu names below are the
+French ones; the app follows the language of the phone):
 
 - **Webhook HTTP** (Réglages → Webhook HTTP): action URL, optional
   Bearer token (Keychain), custom headers, telemetry upload/history
@@ -71,10 +72,12 @@ whole safe command set: settings, alarms, quick replies, activity sync,
 watchface upload, DFU. See `--help` and `docs/PROTOCOL.md`.
 `openaguja-ffi` generates the UniFFI bindings the iOS app uses.
 
-## Level 4 — lab (coming later)
+## Level 4 — lab
 
-`openaguja-lab`: experimental firmware/recovery tooling — **not in
-this repository yet**.
+[openaguja-lab](https://github.com/hquezser/openaguja-lab), a separate
+repository: tools for the menu icons and the boot logo, and the source of
+firmware patches that send button presses straight to the phone. A bad
+firmware can leave the watch dead: read its guides first.
 
 ## The personal-overlay pattern
 

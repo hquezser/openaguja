@@ -220,7 +220,10 @@ h1,h2,h3 { font-family: var(--font-display); letter-spacing: 0; }
 .doc-columns { display: grid; grid-template-columns: 210px 1fr; gap: 60px; }
 .doc-columns aside { display: flex; flex-direction: column; align-items: flex-start; gap: 20px; padding-top: 12px; font-size: 12px; color: var(--muted-foreground); }
 .doc-columns aside a:hover { color: var(--primary); }
+/* Long code lines scroll in their own box instead of widening the page. */
+.doc-columns > * { min-width: 0; }
 .document-prose { margin-top: 24px; }
+.document-prose ul { margin-bottom: 22px; }
 .doc-columns .document-prose { margin-top: 0; }
 .document-prose h2 { font-size: 23px; font-weight: 600; margin-block: 35px 17px; }
 .document-prose p { color: var(--muted-foreground); font-size: 15px; line-height: 1.9; margin-bottom: 22px; }

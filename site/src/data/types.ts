@@ -76,7 +76,7 @@ export interface LocaleContent {
   htmlLang: string;
   home: HomeContent;
   ui: UiStrings;
-  pages: Record<'features' | 'install' | 'protocol' | 'credits', DocPage>;
+  pages: Record<'features' | 'program' | 'install' | 'protocol' | 'credits', DocPage>;
   blogIntro: { label: string; title: string; text: string };
   faqIntro: { label: string; title: string; text: string };
   faq: FaqItem[];
@@ -85,6 +85,7 @@ export interface LocaleContent {
   meta: {
     home: { title: string; description: string };
     features: { title: string; description: string };
+    program: { title: string; description: string };
     install: { title: string; description: string };
     protocol: { title: string; description: string };
     blog: { title: string; description: string };
