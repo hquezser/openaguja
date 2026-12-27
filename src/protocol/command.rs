@@ -385,6 +385,17 @@ pub enum Command {
     /// pairing sequence (QrBindStart → SetTime → BindEnd).
     BindEnd,
     SetTime(DateTime<FixedOffset>),
+    /// Same frame as `SetTime` but with payload byte 8 = 1 — "the hands
+    /// point at 12:00 now". The firmware (handler `0x1D000` on 2.0.55)
+    /// records both hands at 0°, marks them calibrated, starts
+    /// timekeeping and turns the hands to the time. This is the commit
+    /// step of the hand-calibration flow (unlock → nudge both hands to
+    /// 12 → this → lock); with byte 8 = 0 the calibration corrects
+    /// nothing. Cross-checked against zetime.artificialred.nl
+    /// (live-verified there); not yet live-verified by this project.
+    /// The ack only arrives once the hands have turned (0.5–2 s) —
+    /// use a longer timeout than a plain `SetTime`.
+    SetTimeAfterCalibration(DateTime<FixedOffset>),
     FindDevice {
         start: bool,
     },
@@ -619,10 +630,13 @@ pub enum Command {
         direction: u8,
         mode: u8,
     },
-    /// 0xB6 SET `[hand][direction][angle:2le]` — single hand nudge
-    /// (fire-and-forget: the watch does not ack a response; send via the
-    /// `fire` path, not `perform`). `angle` 0-359, minimum effective step
-    /// observed = 2 units.
+    /// 0xB6 SET `[hand][direction][angle:2le]` — single hand nudge.
+    /// `angle` 0-359, minimum effective step observed = 2 units.
+    /// The ack is real but late: it only arrives once the hand has
+    /// arrived (~0.35 s per 10°, ~2.3 s per 180° on emulator+live per
+    /// zetime.artificialred.nl), and a command sent before it gets a
+    /// wrong reply — wait for it with an angle-scaled timeout and
+    /// tolerate its absence.
     MoveHandOnce {
         hand: u8,
         direction: u8,
@@ -704,7 +718,7 @@ impl Command {
             Command::GetGoals => CMD_GOALS,
             Command::GetUserInfo => CMD_USER_INFO,
             Command::GetNightMode => CMD_NIGHT_MODE,
-            Command::SetTime(_) => CMD_DATE_TIME,
+            Command::SetTime(_) | Command::SetTimeAfterCalibration(_) => CMD_DATE_TIME,
             Command::FindDevice { .. } => CMD_FIND_DEVICE,
             Command::SetWrist(_) => CMD_WRIST,
             Command::SetScreenTime(_) => CMD_SCREEN_TIME,
@@ -842,7 +856,8 @@ impl Command {
             Command::ReadSetting(id) => frame(id.cmd(), request, &[0x00]),
 
             // ZeTimeDeviceSupport.synchronizeTime
-            Command::SetTime(dt) => {
+            Command::SetTime(dt) | Command::SetTimeAfterCalibration(dt) => {
+                let hands_at_noon = matches!(self, Command::SetTimeAfterCalibration(_));
                 let offset_secs = dt.offset().local_minus_utc();
                 let payload = [
                     (dt.year() & 0xFF) as u8,
@@ -853,7 +868,7 @@ impl Command {
                     dt.minute() as u8,
                     dt.second() as u8,
                     0x00,                             // is 24h
-                    0x00,                             // SetTime after calibration
+                    hands_at_noon as u8,              // "hands point at 12:00 now"
                     0x01,                             // Unit
                     (offset_secs / 3600) as i8 as u8, // TimeZone hour (+ DST baked into offset)
                     0x00,                             // TimeZone minute (Gadgetbridge hardcodes 0)
@@ -1374,6 +1389,27 @@ mod tests {
             .with_ymd_and_hms(2026, 10, 26, 17, 30, 45)
             .unwrap();
         assert_eq!(enc(&Command::SetTime(dt))[15], 0xFB);
+    }
+
+    #[test]
+    fn encode_set_time_after_calibration_sets_byte8() {
+        // Payload byte 8 (frame index 13) = 1 → "hands point at 12:00
+        // now"; everything else identical to a plain SetTime.
+        let dt = FixedOffset::east_opt(3600)
+            .unwrap()
+            .with_ymd_and_hms(2026, 10, 26, 17, 30, 45)
+            .unwrap();
+        let plain = enc(&Command::SetTime(dt));
+        let flagged = enc(&Command::SetTimeAfterCalibration(dt));
+        assert_eq!(plain.len(), flagged.len());
+        assert_eq!(plain[13], 0x00);
+        assert_eq!(flagged[13], 0x01);
+        for (i, (a, b)) in plain.iter().zip(flagged.iter()).enumerate() {
+            if i != 13 {
+                assert_eq!(a, b, "byte {i} differs");
+            }
+        }
+        assert_eq!(Command::SetTimeAfterCalibration(dt).code(), CMD_DATE_TIME);
     }
 
     #[test]

@@ -412,6 +412,32 @@ Android `HandCalibration.kt` live-confirmed: `0xB8` SET mode
 **Never leave unlocked; always lock.** Exposed only via the CLI
 `calibrate` subcommand — never in the app UI. See SAFETY.md.
 
+The full flow is BLE-only — **no crown press needed** (the press in the
+on-watch wizard is just local input; nothing in the protocol simulates
+or requires it):
+
+1. `0xB8` mode 2 — unlock (white face + red dot at 12).
+2. `0xB6` nudges until both hands physically point at 12. The ack is
+   real but late: it arrives only once the hand has arrived
+   (~0.35 s/10°, ~2.3 s/180°), and a command sent before it gets a
+   wrong reply — serialize the nudges with angle-scaled deadlines.
+   Direction semantics uncertain: 0 seen anticlockwise for both hands
+   on one test unit, inconsistent in an earlier test.
+3. `0x04` time sync **with payload byte 8 = 1** — "the hands point at
+   12:00 now". The firmware (handler `0x1D000` on 2.0.55) records both
+   hands at 0°, marks them calibrated, starts timekeeping and turns
+   the hands to the time. **With byte 8 = 0 the watch keeps its own
+   idea of the hand positions and the calibration corrects nothing** —
+   this byte is the commit, the software equivalent of the wizard's
+   crown press. The ack waits for the motors (0.5–2 s).
+4. `0xB8` mode 3 — lock.
+
+Byte-8 semantics, the ack timings and the handler behavior are
+cross-checked against zetime.artificialred.nl (live-verified there,
+firmware-2.0.55 handler evidence) — **not yet live-verified end-to-end
+by this project**. CLI: `calibrate unlock`, `calibrate move`, then
+`calibrate commit` (= step 3 + step 4).
+
 ## Live-verification log (dated facts)
 
 - 2026-10-29: `0x2E` SET acked status 0; button map read back;
