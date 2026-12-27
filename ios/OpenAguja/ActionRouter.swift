@@ -92,6 +92,10 @@ struct RouteMode: Codable, Identifiable, Hashable {
         /// Intervalle de mesure cardio forcé à l'activation (minutes,
         /// nil = inchangé). La montre n'accepte que 5/10/15/30/60.
         var heartRateMinutes: Int? = nil
+        /// Opt-in to the sedentary-focus alert while this mode is active.
+        /// Detection needs a dense effective HR interval (5/10/15 min) and
+        /// a measured resting heart rate; see SedentaryAlertService.
+        var sedentaryAlert = false
         /// actionId → nom de commande daemon : quand l'action est routée
         /// « Mac (HTTP local) », c'est ce nom (pas l'actionId) qui part
         /// en `POST /cmd/<nom>` — permet des commandes propres au mode
@@ -124,19 +128,21 @@ struct RouteMode: Codable, Identifiable, Hashable {
         /// Codable est entièrement manuel (clés de `buttons` texte,
         /// champs vides omis) — la synthèse ne fournit pas CodingKeys.
         enum CodingKeys: String, CodingKey {
-            case onActivate, onActivateTimed, heartRateMinutes
+            case onActivate, onActivateTimed, heartRateMinutes, sedentaryAlert
             case daemonCommands, daemonEndCommands, buttons, musicViaNowPlaying, musicPalette
         }
 
         init() {}
 
         init(onActivate: [String] = [], onActivateTimed: [TimedCommand] = [],
-             heartRateMinutes: Int? = nil, daemonCommands: [String: String] = [:],
+             heartRateMinutes: Int? = nil, sedentaryAlert: Bool = false,
+             daemonCommands: [String: String] = [:],
              daemonEndCommands: [String: String] = [:], buttons: [UInt8: UInt8] = [:],
              musicViaNowPlaying: Bool = false, musicPalette: Bool = false) {
             self.onActivate = onActivate
             self.onActivateTimed = onActivateTimed
             self.heartRateMinutes = heartRateMinutes
+            self.sedentaryAlert = sedentaryAlert
             self.daemonCommands = daemonCommands
             self.daemonEndCommands = daemonEndCommands
             self.buttons = buttons
@@ -153,6 +159,7 @@ struct RouteMode: Codable, Identifiable, Hashable {
             onActivate = try container.decodeIfPresent([String].self, forKey: .onActivate) ?? []
             onActivateTimed = try container.decodeIfPresent([TimedCommand].self, forKey: .onActivateTimed) ?? []
             heartRateMinutes = try container.decodeIfPresent(Int.self, forKey: .heartRateMinutes)
+            sedentaryAlert = try container.decodeIfPresent(Bool.self, forKey: .sedentaryAlert) ?? false
             daemonCommands = try container.decodeIfPresent([String: String].self, forKey: .daemonCommands) ?? [:]
             daemonEndCommands = try container.decodeIfPresent([String: String].self, forKey: .daemonEndCommands) ?? [:]
             if let raw = try container.decodeIfPresent([String: UInt8].self, forKey: .buttons) {
@@ -180,6 +187,7 @@ struct RouteMode: Codable, Identifiable, Hashable {
             if !onActivate.isEmpty { try container.encode(onActivate, forKey: .onActivate) }
             if !onActivateTimed.isEmpty { try container.encode(onActivateTimed, forKey: .onActivateTimed) }
             try container.encodeIfPresent(heartRateMinutes, forKey: .heartRateMinutes)
+            if sedentaryAlert { try container.encode(true, forKey: .sedentaryAlert) }
             if !daemonCommands.isEmpty { try container.encode(daemonCommands, forKey: .daemonCommands) }
             if !daemonEndCommands.isEmpty { try container.encode(daemonEndCommands, forKey: .daemonEndCommands) }
             if !buttons.isEmpty {

@@ -17,6 +17,19 @@ French ones; the app follows the language of the phone):
   plus timed commands, heart-rate interval, daemon commands, crown
   button bindings. Modes are data (`RouteMode`), persisted in
   UserDefaults; **no built-in modes ship in code**.
+- **Sedentary-focus alert**: a mode binding `"sedentaryAlert": true`
+  opts in. While that mode is active, the app tightens activity syncs
+  and, after a fresh complete sync, sends a discreet “Walk break?”
+  message when no positive step record covers the last 90 minutes and
+  the median recent heart rate (at least three measurements) is 10 bpm
+  or more above the measured resting heart rate. It needs an effective
+  heart-rate interval of 5/10/15 minutes and a resting-HR measurement,
+  and of course step counting on the watch (activity tracking not
+  disabled); alerts are at most one per 90 minutes and are skipped when
+  the watch would hide messages. If the step memory was full, the
+  detector waits 90 minutes after it is cleared rather than mistake
+  dropped records for a lack of steps. iOS background limits make this
+  best-effort, not a guaranteed timer.
 - **Button reminder**: a mode of a profile can say what its buttons do,
   in plain words, with `labels`. Keys: `1` to `6` (six-button page),
   `crown`, `crown_double`, `crown_long`, `top`, `bottom`. The app lists

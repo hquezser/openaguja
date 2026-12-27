@@ -44,7 +44,7 @@ export const programEn: DocPage = { sections: [
     { type: 'code', label: 'TOML · ~/.config/openaguja-macd/config.toml', code: '[commands]\nagenda = "open -a Calendar"\nnext = "osascript -e \'tell application \\"Music\\" to next track\'"' },
 
     { type: 'h2', id: 'modes', text: '04. Modes' },
-    { type: 'p', text: 'A mode changes what gestures do depending on the moment: desk, home, sport. It can also run Mac commands when activated, by time of day if needed, and set the watch buttons and the heart-rate interval (5, 10, 15, 30 or 60 minutes).' },
+    { type: 'p', text: 'A mode changes what gestures do depending on the moment: desk, home, sport. It can also run Mac commands when activated, by time of day if needed, set the watch buttons and the heart-rate interval (5, 10, 15, 30 or 60 minutes), and suggest a walk after a long no-step tunnel.' },
     { type: 'p', text: 'A profile with two modes, for a watch with the modified firmware:' },
     { type: 'code', label: 'JSON · PROFILE', code: `{
   "version": 1,
@@ -60,7 +60,8 @@ export const programEn: DocPage = { sections: [
       },
       "bindings": {
         "daemonCommands": { "crown_double": "agenda" },
-        "heartRateMinutes": 30,
+        "heartRateMinutes": 15,
+        "sedentaryAlert": true,
         "buttons": { "1": 21 }
       },
       "labels": {
@@ -83,6 +84,7 @@ export const programEn: DocPage = { sections: [
       '`targets`: where each gesture goes.',
       '`daemonCommands`: the name of the Mac command to run.',
       '`buttons`: what a physical button does. Here the top button (`1`) opens the six-button page (`21`, modified firmware).',
+      '`sedentaryAlert`: the walk invitation after 90 minutes without steps, only when the resting heart rate is elevated (5/10/15-minute measurement and a resting baseline required).',
       '`labels`: the button reminder, shown in the app and sent to the watch the first five times.',
     ] },
     { type: 'notice', text: 'Importing a profile replaces all your modes. Export yours first: tokens are never part of it.' },

@@ -45,6 +45,7 @@ swiftc -swift-version 5 \
     ios/OpenAguja/TelemetryHistory.swift \
     ios/OpenAguja/TelemetryService.swift \
     ios/OpenAguja/HeartRateService.swift \
+    ios/OpenAguja/SedentaryAlertService.swift \
     ios/OpenAguja/Keychain.swift \
     scripts/swift-smoke/activity_main.swift \
     target/release/libopenaguja_ffi.a \

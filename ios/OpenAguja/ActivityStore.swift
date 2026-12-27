@@ -86,6 +86,10 @@ final class ActivityStore: ObservableObject {
         var battery: [BatterySample] = []
         var lastSync: Date?
         var fullStores: Set<WatchStore>?
+        /// Last time each store was seen full (or cleared after being full).
+        /// Unlike `fullStores`, this survives the clear: records that were
+        /// dropped while the store was full leave a permanent gap.
+        var fullStoreSeenAt: [WatchStore: Date]?
         var memory: WatchMemory?
     }
 
@@ -101,6 +105,10 @@ final class ActivityStore: ObservableObject {
     @Published var lastError: String?
     /// Stores left full by the last sync: the watch no longer records there.
     @Published private(set) var fullStores: Set<WatchStore> = []
+    /// Last time each store was seen full (or cleared after being full).
+    /// Kept after the clear because the records dropped while it was full
+    /// are a gap that no later sync can repair.
+    @Published private(set) var fullStoreSeenAt: [WatchStore: Date] = [:]
     /// What the watch last said it holds. Never deduced from a clear: the
     /// zeros shown after one are the watch's own answer.
     @Published private(set) var memory: WatchMemory?
@@ -150,6 +158,7 @@ final class ActivityStore: ObservableObject {
         batteryHistory = archive.battery + batteryHistory
         lastSync = lastSync ?? archive.lastSync
         fullStores = archive.fullStores ?? []
+        fullStoreSeenAt = archive.fullStoreSeenAt ?? [:]
         memory = memory ?? archive.memory
         return true
     }
@@ -198,7 +207,12 @@ final class ActivityStore: ObservableObject {
     private func sync(_ store: WatchStore, from watch: ActivitySource) async throws -> Int? {
         let count = try await readCounts(from: watch)[store] ?? 0
         let wasFull = count >= store.capacity
-        if wasFull { fullStores.insert(store) } else { fullStores.remove(store) }
+        if wasFull {
+            fullStores.insert(store)
+            if fullStoreSeenAt[store] == nil { fullStoreSeenAt[store] = Date() }
+        } else {
+            fullStores.remove(store)
+        }
         guard count > 0 else { return nil }
 
         await beforeStream?()
@@ -220,6 +234,7 @@ final class ActivityStore: ObservableObject {
         }
         try await watch.clear(store)
         fullStores.remove(store)
+        if wasFull { fullStoreSeenAt[store] = Date() }
         return count
     }
 
@@ -420,7 +435,8 @@ final class ActivityStore: ObservableObject {
         let archive = Archive(
             steps: steps, sleep: sleep, heartRate: heartRate,
             restingHeartRate: restingHeartRate, battery: batteryHistory,
-            lastSync: lastSync, fullStores: fullStores, memory: memory
+            lastSync: lastSync, fullStores: fullStores,
+            fullStoreSeenAt: fullStoreSeenAt, memory: memory
         )
         do {
             try JSONEncoder().encode(archive).write(to: fileURL, options: .atomic)

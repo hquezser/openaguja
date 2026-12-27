@@ -28,6 +28,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// `SetHeartRateInterval` (les sauts 0x1A sont des no-op sur A2.0.55,
     /// voir issue #17).
     lazy var heartRate = HeartRateService(watch: bluetooth, activity: activity, settings: settings, log: log)
+    /// Sedentary-focus detector: evaluates the activity archive right after
+    /// syncs and sends the walk invitation straight to the watch.
+    lazy var sedentary = SedentaryAlertService(activity: activity, watch: bluetooth, log: log)
 
     private(set) lazy var bluetooth = ZeTimeBluetoothManager(log: log)
     /// Télémétrie brute → `telemetryUploadURL` du webhook (file persistée
@@ -51,6 +54,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         setMotor: { [weak self] in self?.bluetooth.findWatch(start: $0) }
     )
     private var weatherTimer: Timer?
+    private var activityTimer: Timer?
+
+    /// Foreground cadence at which the activity sync freshness is checked.
+    /// The sedentary mode itself decides how stale a sync may be; this timer
+    /// only creates opportunities while iOS lets the app run.
+    private static let activityCheckInterval: TimeInterval = 5 * 60
 
     /// Délai sans rotation avant d'envoyer l'événement volume (webhook
     /// ou daemon Mac) — les crans de la molette sont regroupés.
@@ -59,14 +68,31 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private var volumeSteps = 0
 
     /// Activity sync when the last one is older than the pace of the energy
-    /// profile. On connection, and when the app opens: the watch can stay
-    /// connected for days, and four are enough to fill its memory.
+    /// profile. A mode that opts in to the sedentary alert tightens that
+    /// budget so its 90-minute window is evaluated close to the facts.
+    /// On connection, and when the app opens: the watch can stay connected
+    /// for days, and four are enough to fill its memory.
     @MainActor
     private func syncActivityIfStale() async {
+        let energyAge = EnergyProfile.current.autoSyncAge
+        let maxAge = router.activeMode?.bindings.sedentaryAlert == true
+            ? min(energyAge, SedentaryAlertService.syncAgeWhenEnabled)
+            : energyAge
         guard bluetooth.isReady,
-              Date().timeIntervalSince(activity.lastSync ?? .distantPast) > EnergyProfile.current.autoSyncAge
+              Date().timeIntervalSince(activity.lastSync ?? .distantPast) > maxAge
         else { return }
         await activity.sync(from: bluetooth)
+        await evaluateSedentaryAlert()
+    }
+
+    /// Effective HR sampling is the mode override when there is one, else
+    /// the energy profile. The service itself decides whether it is dense
+    /// enough and whether the last sync makes the archive trustworthy.
+    @MainActor
+    private func evaluateSedentaryAlert() async {
+        guard let mode = router.activeMode, mode.bindings.sedentaryAlert else { return }
+        let sampling = mode.bindings.heartRateMinutes ?? Int(EnergyProfile.current.heartRateMinutes)
+        await sedentary.evaluate(mode: mode, samplingMinutes: sampling)
     }
 
     func application(
@@ -108,7 +134,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             Task { @MainActor in await self?.syncModeToWatch() }
         }
         router.onActiveModeEdited = { [weak self] in
-            Task { @MainActor in await self?.syncModeToWatch() }
+            Task { @MainActor in
+                await self?.syncModeToWatch()
+                await self?.evaluateSedentaryAlert()
+            }
         }
         // A mode change waits for the stream under way, not the whole sync.
         activity.beforeStream = { [weak self] in await self?.modePush?.value }
@@ -151,6 +180,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             guard let self else { return }
             Task { @MainActor in await self.weather.refresh(sendTo: self.bluetooth) }
         }
+        activityTimer = Timer.scheduledTimer(withTimeInterval: Self.activityCheckInterval, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            Task { @MainActor in await self.syncActivityIfStale() }
+        }
+        activityTimer?.tolerance = 60
     }
 
     /// Action de la montre → cible choisie dans l'onglet Boutons. Les
@@ -308,7 +342,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             log.add(.info, "Timed command “\(timed.command)” (mode \(mode.label))")
             macd.send(command: timed.command)
         }
-        Task { @MainActor in await syncModeToWatch() }
+        Task { @MainActor in
+            await syncModeToWatch()
+            await evaluateSedentaryAlert()
+        }
     }
 
     private var modePush: Task<Void, Never>?

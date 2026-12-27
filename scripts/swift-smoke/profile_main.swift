@@ -20,6 +20,7 @@ struct ProfileSmoke {
         let example = try AppProfile.decode(exampleData)
         assert(example.version == 1, "version du profil exemple")
         assert(example.modes?.count == 2, "deux modes dans l'exemple")
+        assert(example.modes?.first?.bindings.sedentaryAlert == true, "le mode Bureau de l'exemple opte pour l'alerte")
         print("1. example.json décodé (\(example.modes?.count ?? 0) modes)")
 
         // 2. Aller-retour d'un profil complet : boutons {"3":6,"4":16},
@@ -32,6 +33,7 @@ struct ProfileSmoke {
             onActivate: ["hello"],
             onActivateTimed: [RouteMode.TimedCommand(from: 22, to: 6, command: "night")],
             heartRateMinutes: 15,
+            sedentaryAlert: true,
             daemonCommands: ["camera": "dictation_start"],
             daemonEndCommands: ["find_phone": "dictation_stop"],
             buttons: [3: 6, 4: 16],
@@ -53,6 +55,7 @@ struct ProfileSmoke {
         assert(roundTrip == profile, "round-trip AppProfile")
         assert(roundTrip.modes?.first?.bindings.buttons == [3: 6, 4: 16], "boutons UInt8")
         assert(roundTrip.modes?.first?.bindings.onActivateTimed.first?.command == "night", "timed command")
+        assert(roundTrip.modes?.first?.bindings.sedentaryAlert == true, "sedentaryAlert round-trip")
         print("2. round-trip OK (boutons, timed command, cibles)")
 
         // 3. Le JSON encodé écrit les boutons avec des clés texte :
@@ -60,6 +63,7 @@ struct ProfileSmoke {
         let json = String(decoding: try profile.jsonData(), as: UTF8.self)
         let compact = String(json.filter { !$0.isWhitespace })
         assert(compact.contains("\"buttons\":{\"3\":6"), "clés boutons texte dans le JSON")
+        assert(compact.contains("\"sedentaryAlert\":true"), "sedentaryAlert sérialisé seulement quand actif")
         print("3. boutons encodés en clés texte")
 
         // 4. Une cible inconnue fait échouer le décodage en la nommant.

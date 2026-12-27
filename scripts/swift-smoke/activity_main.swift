@@ -71,8 +71,11 @@ struct ActivitySmoke {
         precondition(activity.fullStores.isEmpty && activity.lastError == nil && !activity.syncing)
         precondition(watch.journal == ["mode", "read steps", "mode", "read sleep", "mode", "read heartRate"], "\(watch.journal)")
         precondition(activity.memory?.counts == [.steps: 0, .sleep: 0, .heartRate: 0] && activity.memory?.emptiedAt != nil)
+        precondition(activity.fullStoreSeenAt[.steps] != nil && activity.fullStoreSeenAt[.heartRate] != nil
+            && activity.fullStoreSeenAt[.sleep] == nil, "full stores leave a gap marker after the clear")
         let saved = store("a.json")
         precondition(saved.memory == activity.memory, "the proof is kept")
+        precondition(saved.fullStoreSeenAt[.steps] != nil && saved.fullStoreSeenAt[.heartRate] != nil, "the gap markers are kept")
         precondition(saved.steps.count == 409 && saved.sleep.count == 12 && saved.heartRate.count == 1024, "all of it on disk")
         await activity.sync(from: watch)
         precondition(watch.journal.count == 6 && watch.cleared.count == 3, "an empty store is neither read nor cleared")
@@ -120,9 +123,11 @@ struct ActivitySmoke {
         precondition(watch.cleared.isEmpty && activity.fullStores == [.steps, .heartRate], "\(activity.fullStores)")
         activity = store("e.json")
         precondition(!activity.deleteAfterSync && activity.fullStores == [.steps, .heartRate], "the choice and the warning are kept")
+        precondition(activity.fullStoreSeenAt[.steps] != nil && activity.fullStoreSeenAt[.heartRate] != nil, "the gaps are kept")
         activity.deleteAfterSync = true
         await activity.sync(from: watch)
         precondition(watch.cleared.count == 3 && activity.fullStores.isEmpty)
+        precondition(activity.fullStoreSeenAt[.steps] != nil, "clearing does not erase the past gap")
         print("5. clearing turned off: warning kept until cleared")
 
         // 6. History there but not readable yet: it is neither replaced nor
@@ -166,5 +171,150 @@ struct ActivitySmoke {
         await activity.sync(from: watch)
         precondition(activity.lastError != nil && activity.steps.count == 3)
         print("activity smoke OK")
+
+        // Sedentary-focus evaluator: positive step records prove movement;
+        // zero-step records are not required because their wire cadence is
+        // undocumented. The alert additionally needs a fresh complete sync,
+        // dense HR sampling, a resting baseline and three recent readings.
+        func stepSample(minutesAgo: Double, steps: Int, from now: Date) -> ActivityStore.StepSample {
+            ActivityStore.StepSample(
+                date: now.addingTimeInterval(-minutesAgo * 60),
+                steps: steps, calories: 0, distanceM: 0, activeMin: 0
+            )
+        }
+        func heartSample(minutesAgo: Double, bpm: Int, from now: Date) -> ActivityStore.HeartRateSample {
+            ActivityStore.HeartRateSample(date: now.addingTimeInterval(-minutesAgo * 60), bpm: bpm)
+        }
+        func sedentaryOutcome(
+            now: Date,
+            syncedAt: Date? = nil,
+            syncSucceeded: Bool = true,
+            samplingMinutes: Int = 15,
+            steps: [ActivityStore.StepSample],
+            stepSeriesComplete: Bool = true,
+            heartRate: [ActivityStore.HeartRateSample],
+            restingHeartRate: ActivityStore.HeartRateSample?,
+            lastAlertAt: Date? = nil
+        ) -> SedentaryAlertLogic.Outcome {
+            SedentaryAlertLogic.evaluate(
+                now: now,
+                syncedAt: syncedAt ?? now.addingTimeInterval(-30),
+                syncSucceeded: syncSucceeded,
+                enabled: true,
+                samplingMinutes: samplingMinutes,
+                steps: steps,
+                stepSeriesComplete: stepSeriesComplete,
+                heartRate: heartRate,
+                restingHeartRate: restingHeartRate,
+                lastAlertAt: lastAlertAt
+            )
+        }
+        func expectSkip(
+            _ outcome: SedentaryAlertLogic.Outcome,
+            _ expected: SedentaryAlertLogic.Skip,
+            _ label: String
+        ) {
+            guard case .skipped(let skip) = outcome, skip == expected else {
+                preconditionFailure("\(label): expected \(expected), got \(outcome)")
+            }
+        }
+
+        let detectionNow = Date(timeIntervalSince1970: 1_900_000_000)
+        let sedentarySteps = [
+            stepSample(minutesAgo: 120, steps: 40, from: detectionNow),
+            stepSample(minutesAgo: 60, steps: 0, from: detectionNow),
+        ]
+        let elevatedHeartRate = [
+            heartSample(minutesAgo: 40, bpm: 72, from: detectionNow),
+            heartSample(minutesAgo: 25, bpm: 70, from: detectionNow),
+            heartSample(minutesAgo: 10, bpm: 69, from: detectionNow),
+        ]
+        let resting = heartSample(minutesAgo: 8 * 60, bpm: 60, from: detectionNow)
+        let dueOutcome = sedentaryOutcome(
+            now: detectionNow,
+            steps: sedentarySteps,
+            heartRate: elevatedHeartRate,
+            restingHeartRate: resting
+        )
+        guard case .due(let due) = dueOutcome else {
+            preconditionFailure("sedentary alert should be due, got \(dueOutcome)")
+        }
+        precondition(due.inactiveMinutes == 120 && due.medianHeartRate == 70 && due.restingHeartRate == 60)
+        print("sedentary 1. tunnel + HR at resting +10: due")
+
+        expectSkip(sedentaryOutcome(
+            now: detectionNow,
+            steps: [stepSample(minutesAgo: 30, steps: 5, from: detectionNow)],
+            heartRate: elevatedHeartRate,
+            restingHeartRate: resting
+        ), .movement, "movement")
+        expectSkip(sedentaryOutcome(
+            now: detectionNow,
+            steps: sedentarySteps,
+            heartRate: [
+                heartSample(minutesAgo: 40, bpm: 64, from: detectionNow),
+                heartSample(minutesAgo: 25, bpm: 65, from: detectionNow),
+                heartSample(minutesAgo: 10, bpm: 66, from: detectionNow),
+            ],
+            restingHeartRate: resting
+        ), .heartRateNotElevated, "not elevated")
+        expectSkip(sedentaryOutcome(
+            now: detectionNow,
+            steps: sedentarySteps,
+            heartRate: elevatedHeartRate,
+            restingHeartRate: nil
+        ), .missingRestingHeartRate, "missing resting")
+        expectSkip(sedentaryOutcome(
+            now: detectionNow,
+            samplingMinutes: 30,
+            steps: sedentarySteps,
+            heartRate: elevatedHeartRate,
+            restingHeartRate: resting
+        ), .samplingTooSparse, "sampling")
+        expectSkip(sedentaryOutcome(
+            now: detectionNow,
+            syncedAt: detectionNow.addingTimeInterval(-6 * 60),
+            steps: sedentarySteps,
+            heartRate: elevatedHeartRate,
+            restingHeartRate: resting
+        ), .staleSync, "stale sync")
+        expectSkip(sedentaryOutcome(
+            now: detectionNow,
+            syncSucceeded: false,
+            steps: sedentarySteps,
+            heartRate: elevatedHeartRate,
+            restingHeartRate: resting
+        ), .syncFailed, "failed sync")
+        expectSkip(sedentaryOutcome(
+            now: detectionNow,
+            steps: sedentarySteps,
+            stepSeriesComplete: false,
+            heartRate: elevatedHeartRate,
+            restingHeartRate: resting
+        ), .stepDataGap, "step data gap")
+        expectSkip(sedentaryOutcome(
+            now: detectionNow,
+            steps: sedentarySteps,
+            heartRate: Array(elevatedHeartRate.dropFirst()),
+            restingHeartRate: resting
+        ), .insufficientHeartRate, "insufficient HR")
+        expectSkip(sedentaryOutcome(
+            now: detectionNow,
+            steps: sedentarySteps,
+            heartRate: [
+                heartSample(minutesAgo: 45, bpm: 72, from: detectionNow),
+                heartSample(minutesAgo: 40, bpm: 70, from: detectionNow),
+                heartSample(minutesAgo: 35, bpm: 72, from: detectionNow),
+            ],
+            restingHeartRate: resting
+        ), .staleHeartRate, "stale HR")
+        expectSkip(sedentaryOutcome(
+            now: detectionNow,
+            steps: sedentarySteps,
+            heartRate: elevatedHeartRate,
+            restingHeartRate: resting,
+            lastAlertAt: detectionNow.addingTimeInterval(-30 * 60)
+        ), .cooldown, "cooldown")
+        print("sedentary smoke OK")
     }
 }
