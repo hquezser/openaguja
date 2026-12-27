@@ -129,6 +129,23 @@ struct ProfileSmoke {
             precondition(got == expected, "\(String(describing: status)) \(body ?? [:]) → \(got)")
         }
 
+        // 6bis. `watch_message` est un affichage montre explicite : le
+        // `message` applicatif reste dans l'app ; seul un 2xx peut faire
+        // afficher le texte, normalisé sur une seule ligne.
+        let messageCases: [(Int?, [String: Any]?, WatchMessage?)] = [
+            (200, ["watch_message": "Porte entrée ouverte"], WatchMessage(title: "Webhook", body: "Porte entrée ouverte")),
+            (200, ["ok": false, "watch_message": " Salon \n\nCuisine "], WatchMessage(title: "Webhook", body: "Salon, Cuisine")),
+            (200, ["message": "détail applicatif seulement"], nil),
+            (200, ["watch_message": "   "], nil),
+            (404, ["watch_message": "jamais sur une erreur"], nil),
+            (nil, ["watch_message": "rien sans envoi"], nil),
+        ]
+        for (status, body, expected) in messageCases {
+            let got = WatchMessage(status: status, responseBody: body, defaultTitle: "Webhook")
+            precondition(got == expected, "\(String(describing: status)) \(body ?? [:]) → \(String(describing: got))")
+        }
+        precondition(WatchMessage(status: 200, responseBody: ["watch_message": "x"], defaultTitle: "  ")?.title == "OpenAguja")
+
         // 7. Moteur : toujours arrêté à la fin, y compris réponses
         //    rapprochées et lien coupé pendant la vibration.
         var ready = true

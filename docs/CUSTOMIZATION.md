@@ -44,7 +44,9 @@ French ones; the app follows the language of the phone):
 
 - **Webhook**: any HTTP endpoint receiving watch actions + telemetry —
   [integrations/webhook.md](integrations/webhook.md) (+ a minimal
-  stdlib-only Python receiver in `contrib/receiver-python/`).
+  stdlib-only Python receiver in `contrib/receiver-python/`). Replies
+  control the result buzz and can explicitly add a `watch_message` on
+  the watch.
 - **iOS Shortcuts**: App Intents ("Envoyer une notification à la
   montre", "Faire vibrer la montre", mode de routage…) let other apps
   and personal automations reach the watch.

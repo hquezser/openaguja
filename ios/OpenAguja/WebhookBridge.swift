@@ -24,6 +24,10 @@ final class WebhookBridge: ObservableObject {
     /// Appelé sur le main thread après chaque résultat d'envoi
     /// (oui / non / inconnu) — pilote le retour haptique « au poignet ».
     var onSendResult: ((WristAnswer) -> Void)?
+    /// Appelé quand une réponse 2xx demande explicitement un affichage
+    /// montre (`watch_message`) — indépendant du résumé applicatif
+    /// `message`, qui reste sur le téléphone.
+    var onWatchMessage: ((WatchMessage) -> Void)?
 
     private let log: LogStore
 
@@ -177,16 +181,18 @@ final class WebhookBridge: ObservableObject {
     /// main thread comme `publish`.
     private func publishResult(status: Int?, body: [String: Any]? = nil) {
         let answer = WristAnswer(status: status, body: body)
+        let watchMessage = WatchMessage(status: status, responseBody: body, defaultTitle: config.name)
         if Thread.isMainThread {
-            applyResult(answer, status: status)
+            applyResult(answer, status: status, watchMessage: watchMessage)
         } else {
-            DispatchQueue.main.async { self.applyResult(answer, status: status) }
+            DispatchQueue.main.async { self.applyResult(answer, status: status, watchMessage: watchMessage) }
         }
     }
 
-    private func applyResult(_ answer: WristAnswer, status: Int?) {
+    private func applyResult(_ answer: WristAnswer, status: Int?, watchMessage: WatchMessage?) {
         lastHTTPStatus = status
         onSendResult?(answer)
+        if let watchMessage { onWatchMessage?(watchMessage) }
     }
 
     private func publish(_ text: String) {

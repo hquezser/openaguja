@@ -48,6 +48,35 @@ enum WristAnswer: String, CaseIterable {
     }
 }
 
+/// A message a webhook explicitly wants on the watch. `message` stays in
+/// the phone UI; only `watch_message` crosses to the wrist, so existing
+/// receivers never show operational details by accident.
+struct WatchMessage: Equatable {
+    let title: String
+    let body: String
+
+    init(title: String, body: String) {
+        self.title = title
+        self.body = body
+    }
+
+    /// Reads a 2xx webhook reply. Newlines do not render on the ZeTime:
+    /// non-empty lines become one comma-separated sentence. The Rust
+    /// encoder truncates title/body on UTF-8 boundaries to the wire limit.
+    init?(status: Int?, responseBody: [String: Any]?, defaultTitle: String) {
+        guard let status, (200...299).contains(status),
+              let raw = responseBody?["watch_message"] as? String
+        else { return nil }
+        let lines = raw
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return nil }
+        let title = defaultTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.init(title: title.isEmpty ? "OpenAguja" : title, body: lines.joined(separator: ", "))
+    }
+}
+
 /// Plays answers on the watch motor. The motor runs until it is told to
 /// stop, so this holds a background task until the last stop is sent and
 /// sends a missed stop again after a reconnection. Main thread only.

@@ -96,6 +96,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         bridge.onSendResult = { [weak self] answer in
             self?.wristHaptic(answer)
         }
+        bridge.onWatchMessage = { [weak self] message in
+            self?.sendWatchMessage(message)
+        }
         macd.onSendResult = { [weak self] answer in
             self?.wristHaptic(answer)
         }
@@ -500,6 +503,34 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         lastAlertSilence = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
             self?.bluetooth.findWatch(start: false)
+        }
+    }
+
+    /// Affiche le texte explicitement demandé par le webhook. La catégorie
+    /// visible est choisie comme pour le rappel des boutons : si la montre
+    /// masque tous les messages (ne pas déranger, catégories coupées), le
+    /// texte n'est pas envoyé pour rien.
+    private func sendWatchMessage(_ message: WatchMessage) {
+        Task { @MainActor in
+            var backgroundTask = UIBackgroundTaskIdentifier.invalid
+            backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "watch-message") {
+                UIApplication.shared.endBackgroundTask(backgroundTask)
+                backgroundTask = .invalid
+            }
+            defer {
+                if backgroundTask != .invalid {
+                    UIApplication.shared.endBackgroundTask(backgroundTask)
+                }
+            }
+            guard bluetooth.isReady else {
+                log.add(.info, "Watch message skipped: watch disconnected")
+                return
+            }
+            guard let kind = await bluetooth.visibleMessageKind() else {
+                log.add(.info, "Watch message skipped: the watch hides messages (do not disturb, or categories off)")
+                return
+            }
+            bluetooth.sendNotification(kind: kind, title: message.title, body: message.body)
         }
     }
 
