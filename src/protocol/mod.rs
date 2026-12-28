@@ -286,6 +286,8 @@ pub fn command_name(cmd: u8) -> &'static str {
         CMD_QUICK_REPLY => "quick reply entry",
         CMD_CUSTOMIZE_BUTTON => "customize button",
         CMD_FIND_DEVICE => "find device",
+        CMD_WATCH_MOVE_ONE => "hand move-once",
+        CMD_WATCH_MOVE_KEEP => "hand calibration mode",
         CMD_WATCH_EVENT_D7 => "watch event 0xD7",
         // Other undocumented watch→phone event opcodes (0x8004 pushes) —
         // raw hex stays in the journal; none are decoded into telemetry.

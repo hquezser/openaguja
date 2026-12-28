@@ -47,6 +47,15 @@ app or the safe command set (`WatchCommand` / `Command`):
   unmapped range faults the watch. Stick to documented ranges.
 - Alarms `0x97` edit uses the field block as identity — a malformed
   edit can corrupt the reminder list.
+- `calibrate commit` (time sync with the "hands at 12:00" flag)
+  redefines the hand-position reference: run it **only when both hands
+  physically point at 12**, or every displayed time will be wrong until
+  the calibration is redone. Recoverable — just redo the full flow.
+  The watch leaves calibration mode on its own after roughly two
+  minutes and sweeps the hands back to the time: a commit that lands
+  after that exit records mid-sweep positions as zero and skews the
+  result by hours (live-observed 2026-12-28). Complete the sequence
+  inside the window — `calibrate interactive` exists for that.
 
 - **Apollo images** (`ota`, `dfu-push --type 1`): a wrong header leaves a
   watch that never starts again, without any Bluetooth recovery. OpenAguja

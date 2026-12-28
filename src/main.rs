@@ -139,6 +139,8 @@ enum Commands {
     /// end. Closes the watch's pairing-QR screen.
     QrBind,
     /// Hand calibration (lab): 0xB8 mode control + 0xB6 single nudges.
+    /// Full flow, no crown press needed: unlock → move each hand until
+    /// both physically point at 12 → commit → (locked by commit).
     /// Unlock shows a white face with a red dot — verify on hardware
     /// before trusting hand/direction semantics.
     Calibrate {
@@ -339,9 +341,19 @@ enum CalibrateAction {
     Stop,
     /// 0xB8 mode 1 — continuous rotation
     Rotate,
-    /// Safe sequence: unlock → sync time → lock
-    Sync,
-    /// 0xB6 single nudge: hand, direction, angle (0-359, min step 2)
+    /// Commit the calibration: run ONLY when both hands physically point
+    /// at 12 — sends the time sync with the "hands at 12:00" flag (the
+    /// watch records both hands at 0°, marks them calibrated, starts
+    /// timekeeping), then locks. Replaces the crown press of the
+    /// on-watch wizard — no physical input needed.
+    Commit,
+    /// Interactive session on a single connection: unlock/move/commit
+    /// without reconnecting between steps (the watch leaves calibration
+    /// on its own after some idle time). Auto-locks on quit if needed.
+    Interactive,
+    /// 0xB6 single nudge: hand (0=hour, 1=minute), direction (0/1 —
+    /// semantics uncertain, 0 seen anticlockwise), angle (0-359,
+    /// min effective step 2). Acks arrive late, once the hand arrives.
     Move { hand: u8, direction: u8, angle: u16 },
 }
 
@@ -780,8 +792,17 @@ enum Plan {
     },
     QrBind,
     CalendarMonth([u32; 8]),
-    /// unlock → sync time → lock (never leave the watch unlocked).
-    CalibrateSync,
+    /// Time sync with the "hands at 12:00" flag → lock. Commits the
+    /// calibration — replaces the crown press of the on-watch wizard.
+    CalibrateCommit,
+    /// Single 0xB6 nudge with an angle-scaled ack deadline.
+    CalibrateMove {
+        hand: u8,
+        direction: u8,
+        angle: u16,
+    },
+    /// REPL on one connection — see `calibrate_interactive`.
+    CalibrateInteractive,
     RepliesList,
     RepliesInsert {
         index: u8,
@@ -1010,12 +1031,13 @@ fn plan(cli: &Cli) -> Result<Plan> {
                 direction: 0,
                 mode: 1,
             }),
-            CalibrateAction::Sync => Ok(Plan::CalibrateSync),
+            CalibrateAction::Commit => Ok(Plan::CalibrateCommit),
+            CalibrateAction::Interactive => Ok(Plan::CalibrateInteractive),
             CalibrateAction::Move {
                 hand,
                 direction,
                 angle,
-            } => send_plan(Command::MoveHandOnce {
+            } => Ok(Plan::CalibrateMove {
                 hand: *hand,
                 direction: *direction,
                 angle: *angle,
@@ -1302,6 +1324,108 @@ async fn execute<T: BleTransport>(
     result.and(disconnected)
 }
 
+/// The calibration commit step, shared by `calibrate commit` and the
+/// interactive session: flagged time sync (motor-scaled ack deadline)
+/// then lock.
+async fn calibrate_commit<T: BleTransport>(t: &mut T) -> Result<()> {
+    // The ack of the flagged time sync waits for the motors
+    // (hands turn to the time, 0.5-2 s) — allow margin.
+    let commit = app::apply_with_timeout(
+        t,
+        &Command::SetTimeAfterCalibration(Local::now().fixed_offset()),
+        Duration::from_secs(5),
+    )
+    .await?;
+    report_delivery(
+        &commit,
+        "Calibration committed (hands marked at 12:00, time synced)",
+        protocol::CMD_DATE_TIME,
+    )?;
+    let lock = app::apply(
+        t,
+        &Command::CalibrateHands {
+            hand: 0,
+            direction: 0,
+            mode: 3,
+        },
+    )
+    .await?;
+    report_delivery(&lock, "Hands locked", protocol::CMD_WATCH_MOVE_KEEP)?;
+    Ok(())
+}
+
+async fn calibrate_mode<T: BleTransport>(t: &mut T, mode: u8, label: &str) -> Result<()> {
+    let delivery = app::apply(
+        t,
+        &Command::CalibrateHands {
+            hand: 0,
+            direction: 0,
+            mode,
+        },
+    )
+    .await?;
+    report_delivery(&delivery, label, protocol::CMD_WATCH_MOVE_KEEP)
+}
+
+/// Interactive calibration on a single BLE connection: the watch leaves
+/// calibration on its own after some idle time, and every CLI
+/// invocation otherwise pays a reconnect — so the alignment loop lives
+/// here. Quitting (or EOF) auto-locks if the watch is still unlocked.
+async fn calibrate_interactive<T: BleTransport>(t: &mut T) -> Result<()> {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+
+    println!(
+        "Interactive calibration — one connection. Commands:\n\
+        \x20 move <hand 0=hour|1=minute> <direction 0/1> <angle 0-359>\n\
+        \x20 rotate | stop | unlock | lock | commit | quit\n\
+        Align BOTH hands exactly on the red dot (12), then `commit`."
+    );
+    let mut unlocked = false;
+    let mut lines = BufReader::new(tokio::io::stdin()).lines();
+    loop {
+        eprint!("calibrate> ");
+        let Some(line) = lines.next_line().await? else {
+            println!("[EOF]");
+            break;
+        };
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let outcome: Result<()> = match words.as_slice() {
+            [] => continue,
+            ["quit" | "q"] => break,
+            ["unlock"] => calibrate_mode(t, 2, "Unlocked").await,
+            ["lock"] => calibrate_mode(t, 3, "Locked").await,
+            ["stop"] => calibrate_mode(t, 0, "Rotation stopped").await,
+            ["rotate"] => calibrate_mode(t, 1, "Continuous rotation started").await,
+            ["commit"] => calibrate_commit(t).await,
+            ["move" | "m", hand, direction, angle] => {
+                match (hand.parse(), direction.parse(), angle.parse::<u16>()) {
+                    (Ok(hand), Ok(direction), Ok(angle)) if angle <= 359 => {
+                        let delivery = app::move_hand_once(t, hand, direction, angle).await?;
+                        report_delivery(&delivery, "Hand moved", protocol::CMD_WATCH_MOVE_ONE)
+                    }
+                    _ => Err("usage: move <hand 0|1> <direction 0|1> <angle 0-359>".into()),
+                }
+            }
+            _ => Err("unknown command — move/rotate/stop/unlock/lock/commit/quit".into()),
+        };
+        match outcome {
+            Ok(()) => match words.first() {
+                Some(&"unlock") | Some(&"rotate") | Some(&"move") | Some(&"m") | Some(&"stop") => {
+                    unlocked = true
+                }
+                Some(&"lock") | Some(&"commit") => unlocked = false,
+                _ => {}
+            },
+            Err(e) => eprintln!("error: {e}"),
+        }
+    }
+    if unlocked {
+        eprintln!("still unlocked — auto-locking for safety");
+        calibrate_mode(t, 3, "Locked").await?;
+    }
+    Ok(())
+}
+
 /// Print the outcome of an acked command; Rejected is an error.
 fn report_delivery(delivery: &Delivery, success: &str, cmd: u8) -> Result<()> {
     match delivery {
@@ -1315,7 +1439,7 @@ fn report_delivery(delivery: &Delivery, success: &str, cmd: u8) -> Result<()> {
         }
         Delivery::NoReply => {
             println!("{success}");
-            eprintln!("warning: no acknowledgement from the watch within 2s");
+            eprintln!("warning: no acknowledgement from the watch");
         }
     }
     Ok(())
@@ -1502,29 +1626,19 @@ async fn run<T: BleTransport>(t: &mut T, plan: &Plan, ack_events: bool) -> Resul
                 protocol::CMD_CALENDAR_MONTH_VIEW,
             )?;
         }
-        Plan::CalibrateSync => {
-            for (cmd, label) in [
-                (
-                    Command::CalibrateHands {
-                        hand: 0,
-                        direction: 0,
-                        mode: 2,
-                    },
-                    "unlock",
-                ),
-                (Command::SetTime(Local::now().fixed_offset()), "time sync"),
-                (
-                    Command::CalibrateHands {
-                        hand: 0,
-                        direction: 0,
-                        mode: 3,
-                    },
-                    "lock",
-                ),
-            ] {
-                let delivery = app::apply(t, &cmd).await?;
-                report_delivery(&delivery, label, cmd.code())?;
-            }
+        Plan::CalibrateCommit => {
+            calibrate_commit(t).await?;
+        }
+        Plan::CalibrateInteractive => {
+            calibrate_interactive(t).await?;
+        }
+        Plan::CalibrateMove {
+            hand,
+            direction,
+            angle,
+        } => {
+            let delivery = app::move_hand_once(t, *hand, *direction, *angle).await?;
+            report_delivery(&delivery, "Hand moved", protocol::CMD_WATCH_MOVE_ONE)?;
         }
         Plan::RepliesList => {
             let replies = app::list_quick_replies(t).await?;

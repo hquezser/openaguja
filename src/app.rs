@@ -156,6 +156,38 @@ pub async fn apply<T: BleTransport>(t: &mut T, command: &Command) -> Result<Deli
     send_and_await_ack(t, command, Local::now().naive_local(), REPLY_TIMEOUT).await
 }
 
+/// `apply` with a caller-chosen ack deadline — for commands whose ack is
+/// known to wait on the motors (hand moves, calibration commit).
+pub async fn apply_with_timeout<T: BleTransport>(
+    t: &mut T,
+    command: &Command,
+    timeout: Duration,
+) -> Result<Delivery> {
+    send_and_await_ack(t, command, Local::now().naive_local(), timeout).await
+}
+
+/// Send a single 0xB6 hand nudge and wait for its ack. The watch only
+/// acks once the hand has arrived (~0.35 s per 10°, ~2.3 s per 180° per
+/// zetime.artificialred.nl), so the deadline scales with the angle — and
+/// a missing ack is tolerated (`Delivery::NoReply`), since this project
+/// has not yet live-verified the ack on its own hardware.
+pub async fn move_hand_once<T: BleTransport>(
+    t: &mut T,
+    hand: u8,
+    direction: u8,
+    angle: u16,
+) -> Result<Delivery> {
+    let command = Command::MoveHandOnce {
+        hand,
+        direction,
+        angle,
+    };
+    // 500 ms base + 15 ms/degree covers the observed timings with margin
+    // (10° → 650 ms, 60° → 1.4 s, 180° → 3.2 s).
+    let timeout = Duration::from_millis(500 + 15 * u64::from(angle.min(359)));
+    send_and_await_ack(t, &command, Local::now().naive_local(), timeout).await
+}
+
 /// Send a REQUEST command and wait for its `0x80` reply; returns the reply
 /// payload. `pred` can additionally filter on the payload bytes.
 pub async fn request<T: BleTransport>(
@@ -1498,5 +1530,32 @@ mod tests {
         let mut t = MockTransport::new(0);
         let err = ota(&mut t, "x.bin", &[0x00; 3], None).await.unwrap_err();
         assert!(err.to_string().contains("too small"));
+    }
+
+    #[tokio::test]
+    async fn move_hand_once_sends_nudge_and_reads_ack() {
+        let mut t = MockTransport::new(0);
+        let delivery = move_hand_once(&mut t, 1, 0, 30).await.unwrap();
+        let expected = Command::MoveHandOnce {
+            hand: 1,
+            direction: 0,
+            angle: 30,
+        }
+        .encode(now_naive())
+        .unwrap();
+        assert_eq!(t.sent, vec![expected]);
+        assert_eq!(delivery, Delivery::Accepted);
+    }
+
+    #[tokio::test]
+    async fn move_hand_once_tolerates_missing_ack() {
+        // The ack timing is cross-checked but not yet live-verified by
+        // this project — a silent watch must not fail the nudge. The
+        // scaled deadline for small angles stays short.
+        let mut t = MockTransport::silent();
+        let start = Instant::now();
+        let delivery = move_hand_once(&mut t, 0, 0, 2).await.unwrap();
+        assert_eq!(delivery, Delivery::NoReply);
+        assert!(start.elapsed() < Duration::from_secs(1));
     }
 }

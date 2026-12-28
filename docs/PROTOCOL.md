@@ -412,6 +412,48 @@ Android `HandCalibration.kt` live-confirmed: `0xB8` SET mode
 **Never leave unlocked; always lock.** Exposed only via the CLI
 `calibrate` subcommand — never in the app UI. See SAFETY.md.
 
+The full flow is BLE-only — **no crown press needed** (the press in the
+on-watch wizard is just local input; nothing in the protocol simulates
+or requires it):
+
+1. `0xB8` mode 2 — unlock (white face + red dot at 12).
+2. `0xB6` nudges until both hands physically point at 12. The ack is
+   real but late: it arrives only once the hand has arrived
+   (~0.35 s/10°, ~2.3 s/180°), and a command sent before it gets a
+   wrong reply — serialize the nudges with angle-scaled deadlines.
+   Direction 0 = anticlockwise for both hands (live-confirmed here);
+   angle units are exact degrees (a commanded 264° rotation landed the
+   minute hand on 12 within reading error). The minute hand jumps one
+   full graduation per minute — positions are integer-minute × 6°.
+3. `0x04` time sync **with payload byte 8 = 1** — "the hands point at
+   12:00 now". The firmware (handler `0x1D000` on 2.0.55) records both
+   hands at 0°, marks them calibrated, starts timekeeping and turns
+   the hands to the time. **With byte 8 = 0 the watch keeps its own
+   idea of the hand positions and the calibration corrects nothing** —
+   this byte is the commit, the software equivalent of the wizard's
+   crown press. The ack waits for the motors (0.5–2 s).
+4. `0xB8` mode 3 — lock.
+
+**The watch leaves calibration mode on its own after roughly two
+minutes** (live-observed, undocumented elsewhere): the white face
+disappears and the hands sweep back to the current time — auto-exit is
+self-healing. But a byte-8 commit that lands after the exit (or while
+the hands are sweeping back) records arbitrary mid-sweep positions as
+zero and skews the calibration by hours — the sequence must complete
+inside the window, which is why `calibrate interactive` exists: one
+connection, no per-command reconnect cost, auto-lock on quit.
+Sometimes a `0xB6` move is never acked at all (observed twice on
+minute-hand moves that did physically execute) — treat a missing ack
+as unknown, not as failure.
+
+Byte-8 semantics, the ack timings and the handler behavior are
+cross-checked against zetime.artificialred.nl (live-verified there,
+firmware-2.0.55 handler evidence) — and the full flow is now
+**live-verified end-to-end by this project** (2026-12-28: unlock
+screen, nudge units/direction, commit sweep + resumed timekeeping).
+CLI: `calibrate unlock`, `calibrate move`, then `calibrate commit`
+(= step 3 + step 4), or `calibrate interactive` for the whole loop.
+
 ## Live-verification log (dated facts)
 
 - 2026-10-29: `0x2E` SET acked status 0; button map read back;
@@ -434,7 +476,16 @@ Android `HandCalibration.kt` live-confirmed: `0xB8` SET mode
   custom+content)/time-edit/delete, calendar `0x99` push + `0x98` mask
   (mask slot bug found+fixed: +1 month lands in wire slot 2, not 3),
   QR-bind `0x93`→time→`0x94` all acked.
+- 2026-12-28: full crownless calibration flow live-verified end-to-end
+  — unlock screen confirmed (white face + red dot), `0xB6` units exact
+  degrees, direction 0 anticlockwise for both hands, byte-8 commit
+  swept the hands to the time and timekeeping resumed. New findings:
+  the watch auto-exits calibration after ~2 minutes (hands sweep back
+  to the time — self-healing), a commit landing after that exit skews
+  the reference by hours, and `0xB6` acks occasionally never arrive
+  despite the move executing. Minute hand jumps one full graduation
+  per minute (no sub-stepping).
 - Still unverified live: reply-event decode path end-to-end (needs a
-  real notification + physical reply), calibration unlock screen,
-  calendar clear opcode 4 (iOS-only path), alarm type-7 content
-  rendering, `0x99` calendar events per Gadgetbridge (ships disabled).
+  real notification + physical reply), calendar clear opcode 4
+  (iOS-only path), alarm type-7 content rendering, `0x99` calendar
+  events per Gadgetbridge (ships disabled).
