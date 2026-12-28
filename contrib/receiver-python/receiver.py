@@ -61,6 +61,8 @@ class Handler(BaseHTTPRequestHandler):
               flush=True)
 
         # 2xx for everything, including "test" — see docs/integrations/webhook.md.
+        # Add "watch_message": "…" to a reply only when that text should
+        # appear on the watch itself; "message" stays on the phone.
         self._send(200, {"message": f"received {action}"})
 
     def log_message(self, fmt, *args):  # quieter default logging

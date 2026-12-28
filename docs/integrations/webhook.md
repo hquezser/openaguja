@@ -66,6 +66,21 @@ On a 2xx reply, an optional `"result": "yes" | "no" | "unknown"` field
 overrides the rest — use it to answer a question, or to say that the
 action is still running.
 
+An optional `"watch_message": "…"` string on a 2xx reply is shown on
+the watch itself. It is deliberately separate from `"message"`, which
+stays in the phone app/log: existing receivers never send text to the
+wrist by accident. The notification title is the webhook name configured
+in the app. Keep the text short and single-line; non-empty lines are
+joined with commas because the ZeTime does not render newline characters.
+Title and body are truncated to the 255-byte wire limit on UTF-8
+boundaries. During do-not-disturb, or when every notification category
+is off on the watch, the app skips the message instead of writing a
+notification the watch would hide.
+
+```json
+{"result": "no", "message": "detail kept on the phone", "watch_message": "Front door open"}
+```
+
 Receivers **should answer 2xx to the `test` action** — it is what the
 "Tester la connexion" button sends. Any HTTP status already proves the
 server is reachable; 401/403 specifically means the token was rejected.
