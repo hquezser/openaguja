@@ -172,7 +172,16 @@ final class SedentaryAlertService: ObservableObject {
             lastAlertAt: defaults.object(forKey: Self.lastAlertKey) as? Date
         )
         lastOutcome = outcome
-        guard case .due(let due) = outcome, watch.isReady else { return }
+        guard case .due(let due) = outcome else {
+            if case .skipped(let skip) = outcome {
+                log.add(.info, "Sedentary check: \(skip)")
+            }
+            return
+        }
+        guard watch.isReady else {
+            log.add(.info, "Sedentary alert due but the watch is not connected")
+            return
+        }
         guard let kind = await watch.visibleMessageKind() else {
             log.add(.info, "Sedentary alert skipped: the watch hides messages (do not disturb, or categories off)")
             return
