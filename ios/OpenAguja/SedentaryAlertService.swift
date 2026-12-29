@@ -18,7 +18,7 @@ enum SedentaryAlertLogic {
     static let heartRateFreshness: TimeInterval = 30 * 60
     static let requiredHeartRateSamples = 3
     /// Elevation over the measured resting heart rate, in bpm.
-    static let elevationAboveResting = 10
+    static let elevationAboveResting = 5
     /// Intervals dense enough for the feature. 10/15 min are the intended
     /// desk-mode values; 5 min works too (at its battery cost).
     static let denseEnoughMinutes: Set<Int> = [5, 10, 15]

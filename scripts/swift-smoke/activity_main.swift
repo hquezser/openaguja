@@ -252,12 +252,25 @@ struct ActivitySmoke {
             now: detectionNow,
             steps: sedentarySteps,
             heartRate: [
+                heartSample(minutesAgo: 40, bpm: 63, from: detectionNow),
+                heartSample(minutesAgo: 25, bpm: 64, from: detectionNow),
+                heartSample(minutesAgo: 10, bpm: 64, from: detectionNow),
+            ],
+            restingHeartRate: resting
+        ), .heartRateNotElevated, "not elevated (+4)")
+        guard case .due = sedentaryOutcome(
+            now: detectionNow,
+            steps: sedentarySteps,
+            heartRate: [
                 heartSample(minutesAgo: 40, bpm: 64, from: detectionNow),
                 heartSample(minutesAgo: 25, bpm: 65, from: detectionNow),
                 heartSample(minutesAgo: 10, bpm: 66, from: detectionNow),
             ],
             restingHeartRate: resting
-        ), .heartRateNotElevated, "not elevated")
+        ) else {
+            preconditionFailure("sedentary alert should be due at exactly resting +5")
+        }
+        print("sedentary 1b. exactly resting +5: due")
         expectSkip(sedentaryOutcome(
             now: detectionNow,
             steps: sedentarySteps,

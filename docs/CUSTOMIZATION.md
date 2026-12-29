@@ -21,7 +21,7 @@ French ones; the app follows the language of the phone):
   opts in. While that mode is active, the app tightens activity syncs
   and, after a fresh complete sync, sends a discreet “Walk break?”
   message when no positive step record covers the last 90 minutes and
-  the median recent heart rate (at least three measurements) is 10 bpm
+  the median recent heart rate (at least three measurements) is 5 bpm
   or more above the measured resting heart rate. It needs an effective
   heart-rate interval of 5/10/15 minutes and a resting-HR measurement,
   and of course step counting on the watch (activity tracking not
