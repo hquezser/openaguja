@@ -4,6 +4,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Release hygiene: dependency panic locations would otherwise embed the
+# builder's home directory (`$HOME/.cargo/registry/...`) in the binary.
+export RUSTFLAGS="--remap-path-prefix=$HOME/.cargo/registry=/.cargo/registry ${RUSTFLAGS:-}"
+
 if [[ "${1:-}" == "--rust-only" ]]; then
     cargo build -p openaguja-ffi --release --target aarch64-apple-ios
     cargo build -p openaguja-ffi --release --target aarch64-apple-ios-sim
