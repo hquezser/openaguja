@@ -6011,6 +6011,36 @@
         }
       }
     },
+    "sedentary alert" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "alerte sédentarité"
+          }
+        }
+      }
+    },
+    "Walk break?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause marche ?"
+          }
+        }
+      }
+    },
+    "No steps for 90 min — try 5 minutes." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun pas depuis 90 min — essayez 5 minutes."
+          }
+        }
+      }
+    },
     "Default targets" : {
       "localizations" : {
         "fr" : {

@@ -44,7 +44,7 @@ export const programFr: DocPage = { sections: [
     { type: 'code', label: 'TOML · ~/.config/openaguja-macd/config.toml', code: '[commands]\nagenda = "open -a Calendar"\nnext = "osascript -e \'tell application \\"Music\\" to next track\'"' },
 
     { type: 'h2', id: 'modes', text: '04. Les modes' },
-    { type: 'p', text: 'Un mode change le rôle des gestes selon le moment : bureau, maison, sport. Il peut aussi lancer des commandes Mac à l’activation, selon l’heure si besoin, régler les boutons de la montre et la fréquence de mesure cardiaque (5, 10, 15, 30 ou 60 minutes).' },
+    { type: 'p', text: 'Un mode change le rôle des gestes selon le moment : bureau, maison, sport. Il peut aussi lancer des commandes Mac à l’activation, selon l’heure si besoin, et régler les boutons de la montre ou la fréquence de mesure cardiaque (5, 10, 15, 30 ou 60 minutes). Un mode peut enfin activer une invitation discrète à marcher après un long tunnel sans pas.' },
     { type: 'p', text: 'Un profil avec deux modes, pour une montre au firmware modifié :' },
     { type: 'code', label: 'JSON · PROFIL', code: `{
   "version": 1,
@@ -60,7 +60,8 @@ export const programFr: DocPage = { sections: [
       },
       "bindings": {
         "daemonCommands": { "crown_double": "agenda" },
-        "heartRateMinutes": 30,
+        "heartRateMinutes": 15,
+        "sedentaryAlert": true,
         "buttons": { "1": 21 }
       },
       "labels": {
@@ -83,6 +84,7 @@ export const programFr: DocPage = { sections: [
       '`targets` : la cible de chaque geste.',
       '`daemonCommands` : le nom de la commande Mac à lancer.',
       '`buttons` : la fonction d’un bouton physique. Ici, le bouton du haut (`1`) ouvre la page à six boutons (`21`, firmware modifié).',
+      '`sedentaryAlert` : l’invitation à marcher après 90 min sans pas, seulement si la cardio au repos est élevée (mesure 5/10/15 min et fréquence de repos requises).',
       '`labels` : le rappel des boutons, affiché dans l’app et envoyé à la montre les cinq premières fois.',
     ] },
     { type: 'notice', text: 'Importer un profil remplace tous vos modes. Exportez d’abord le vôtre : les jetons n’y figurent jamais.' },

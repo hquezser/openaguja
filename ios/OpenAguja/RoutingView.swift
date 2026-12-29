@@ -215,6 +215,7 @@ struct RoutingView: View {
         if !mode.bindings.daemonCommands.isEmpty || !mode.bindings.onActivate.isEmpty
             || !mode.bindings.onActivateTimed.isEmpty { parts.append(String(localized: "Mac commands")) }
         if mode.bindings.musicViaNowPlaying { parts.append(String(localized: "music via player")) }
+        if mode.bindings.sedentaryAlert { parts.append(String(localized: "sedentary alert")) }
         return parts.isEmpty ? String(localized: "Default targets") : parts.joined(separator: " · ")
     }
 

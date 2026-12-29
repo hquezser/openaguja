@@ -35,6 +35,8 @@
         "find_phone": "macDaemon"
       },
       "bindings": {
+        "heartRateMinutes": 15,
+        "sedentaryAlert": true,
         "daemonCommands": {
           "camera": "dictation_start"
         },
