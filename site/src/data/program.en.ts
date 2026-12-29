@@ -92,7 +92,6 @@ export const programEn: DocPage = { sections: [
     { type: 'h2', id: 'switching', text: '05. Switching modes from the wrist' },
     { type: 'p', text: 'Give a modified-firmware gesture the `chooseMode` target. The watch then gets the question “Which mode?”, and your reply activates the mode. A gesture set this way in one mode keeps that role in the others, unless you give it a different one.' },
     { type: 'p', text: '`choices` adds replies that also start an action. In the example, “Leaving” sends `leaving` to your server, then switches to Home.' },
-    { type: 'notice', text: 'Mode choice came after version 1.2.0. Until the next version, you need to build the app from source.' },
 
     { type: 'h2', id: 'answers', text: '06. Making the watch answer' },
     { type: 'p', text: 'Every action ends with a vibration:' },

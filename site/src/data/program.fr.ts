@@ -92,7 +92,6 @@ export const programFr: DocPage = { sections: [
     { type: 'h2', id: 'choisir', text: '05. Changer de mode au poignet' },
     { type: 'p', text: 'Donnez la cible `chooseMode` à un geste du firmware modifié. La montre reçoit alors la question « Quel mode ? », et votre réponse active le mode. Un geste réglé ainsi dans un mode garde ce rôle dans les autres, sauf si vous lui en donnez un différent.' },
     { type: 'p', text: '`choices` ajoute des réponses qui lancent aussi une action. Dans l’exemple, « Je pars » envoie `leaving` à votre serveur, puis passe en mode Maison.' },
-    { type: 'notice', text: 'Le choix du mode est arrivé après la version 1.2.0. En attendant la prochaine version, il faut compiler l’app depuis les sources.' },
 
     { type: 'h2', id: 'repondre', text: '06. Faire répondre la montre' },
     { type: 'p', text: 'Chaque action se termine par une vibration :' },
